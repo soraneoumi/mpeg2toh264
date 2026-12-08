@@ -871,6 +871,22 @@ export async function run(bundles, options = {}) {
       target.document.visibilityState = "visible";
       target.document.notifyVisibility();
     },
+    /**
+     * Serve one animation frame from a window now, between two refreshes:
+     * the frame a browser gives a page as it shows again, or gives a hidden
+     * one from a timer.
+     */
+    frame(name) {
+      const origin =
+        name === "worker"
+          ? workerTimeOrigin
+          : views.get(name).performance.timeOrigin;
+      serve(name, origin, clock.now);
+    },
+    /** Run `callback` after `delay` ms: something that happens between two refreshes. */
+    after(delay, callback) {
+      clock.at(clock.now + delay, callback);
+    },
     /** The layout observation the element's new box would produce. */
     layout() {
       observer?.callback?.();

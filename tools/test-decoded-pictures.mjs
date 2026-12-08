@@ -2912,6 +2912,7 @@ for (const rendering of ["main", "worker"]) {
       [
         3.5,
         (control) => {
+          marks.hidden = control.now();
           if (hiddenSeconds > 0) control.suspend("page");
           else marks.shown = control.now();
         },
@@ -2946,6 +2947,14 @@ for (const rendering of ["main", "worker"]) {
       `${label}: ${stats.late} outputs late, ${steady.stats.late} without it`,
     );
     assert.equal(stats.queueResetted, 0, `${label}: pictures left over`);
+    // The Worker's animation frames go on here while the page is hidden, as
+    // the ones a browser gives a hidden page from a timer do: they are no
+    // refreshes, and nothing is put up for them.
+    assert.equal(
+      canvasDraws(result, marks.hidden + refreshMs, marks.shown).length,
+      0,
+      `${label}: pictures were put up on a hidden page`,
+    );
     checkTiming(
       label,
       appearances(
@@ -2956,6 +2965,138 @@ for (const rendering of ["main", "worker"]) {
       media,
       refreshMs,
       { from: marks.shown, toleranceMs: 2 },
+    );
+    console.log(
+      `ok ${label}: nothing counted for the return, on time from its first refresh`,
+    );
+  }
+}
+
+// The same with what a browser does to a hidden page: neither it nor a
+// Worker renderer is given an animation frame for the time (Firefox gives one
+// from a timer every few seconds, at most), and the page says it is visible
+// before either is given one again.
+//
+// On a 60 Hz screen the sound is held to the screen, a thousandth faster
+// than the playback rate. No frame means no reading for the Worker, so its
+// clock ran on at the playback rate and is behind the sound by a thousandth
+// of the time hidden. The reading that comes with the page showing puts it
+// right before the first refresh is filled from it: filled from the clock as
+// it ran on, that refresh ended the unseen stretch short of where the sound
+// was, and the count then jumped to the next reading over pictures it counted
+// as dropped.
+//
+// The first frame after the page shows is given at once, at no refresh's
+// time, and the next at the refresh, a few milliseconds later (`early`). The
+// count starts again with the grid of refreshes at each, so the pictures are
+// with the sound from the first refresh on. Counted on from the frame that
+// was no refresh, they were ahead of the sound by what it was short of one,
+// and with the step between the two taken for the refresh period, a field
+// was passed over.
+//
+// Where the refreshes fall so among the fields (`phase`, the sound's start
+// against the refreshes, in ms), three outputs are filtered ahead and
+// waiting when the page is hidden. They have passed when it shows again, and
+// are let go before the pictures of the new position are taken in. Left in
+// the queue until the show, they and the output on the canvas held five of
+// the six outputs, only one picture was taken in, and the field due at the
+// first refresh came a refresh late.
+for (const rendering of ["main", "worker"]) {
+  const run = async ({ refreshHz, hiddenSeconds, early = 0, phase = 0 }) => {
+    const pictures = stream({ count: 30 * (hiddenSeconds + 8) });
+    const speed = (FRAME / 2) * refreshHz;
+    const media = new Media({
+      driftPpm: Math.abs(speed - 1) < 0.005 ? (speed - 1) * 1e6 : 0,
+    });
+    media.set(BASE_MS + 10 + phase, 0, 1);
+    const marks = {};
+    const show = (control) => {
+      control.resume("page");
+      control.resume("worker");
+    };
+    const steps = timeline(
+      [
+        3.5,
+        (control) => {
+          if (hiddenSeconds === 0) return;
+          control.suspend("page");
+          control.suspend("worker");
+        },
+      ],
+      [
+        3.5 + hiddenSeconds,
+        (control) => {
+          marks.shown = control.now();
+          if (hiddenSeconds === 0) return;
+          const { document } = control.views.get("page");
+          document.visibilityState = "visible";
+          document.notifyVisibility();
+          if (early === 0) return;
+          control.after(1000 / refreshHz - early, () => {
+            show(control);
+            control.frame("worker");
+            control.frame("page");
+          });
+        },
+      ],
+      [
+        3.5 + hiddenSeconds + 1 / refreshHz,
+        (control) => {
+          if (hiddenSeconds > 0 && early === 0) show(control);
+        },
+      ],
+    );
+    const { result, refreshMs, stats } = await play({
+      seconds: 3.5 + hiddenSeconds + 3,
+      refreshHz,
+      media,
+      pictures,
+      rendering,
+      script: (vsync, control) => steps(control),
+    });
+    return { result, refreshMs, stats, pictures, media, marks };
+  };
+  for (const [refreshHz, hiddenSeconds, early, phase] of [
+    [60, 8, 0, 0],
+    [60, 40, 0, 0],
+    [60, 120, 0, 0],
+    [60, 8, 2, 0],
+    [60, 8, 7, 0],
+    [60000 / 1001, 4, 0, 9],
+    [60000 / 1001, 4, 0, 12],
+  ]) {
+    const steady = await run({ refreshHz, hiddenSeconds: 0, phase });
+    const label =
+      `${rendering}, hidden ${hiddenSeconds} s while playing at ${refreshHz.toFixed(2)} Hz` +
+      (early > 0 ? `, the first frame ${early} ms before a refresh` : "") +
+      (phase > 0 ? `, the refreshes ${phase} ms on among the fields` : "");
+    const { result, refreshMs, stats, pictures, media, marks } = await run({
+      refreshHz,
+      hiddenSeconds,
+      early,
+      phase,
+    });
+    assert.equal(stats.missed, 0, `${label}: ${stats.missed} pictures dropped`);
+    assert.equal(
+      stats.late,
+      steady.stats.late,
+      `${label}: ${stats.late} outputs late, ${steady.stats.late} without it`,
+    );
+    assert.equal(stats.queueResetted, 0, `${label}: pictures left over`);
+    assert.ok(
+      Math.abs(stats.avDifference) < 0.002,
+      `${label}: the sound is ${(stats.avDifference * 1000).toFixed(1)} ms ahead of the pictures`,
+    );
+    checkTiming(
+      label,
+      appearances(
+        { draws: canvasDraws(result, marks.shown + 1000 / refreshHz) },
+        outputs(pictures),
+        refreshMs,
+      ),
+      media,
+      refreshMs,
+      { from: marks.shown + 1000 / refreshHz, toleranceMs: 2 },
     );
     console.log(
       `ok ${label}: nothing counted for the return, on time from its first refresh`,

@@ -220,7 +220,11 @@ workerScope.onmessage = (event: MessageEvent<WorkerCommand>) => {
         break;
       case "pageVisibility":
         video.update(command.video);
-        deinterlacer.observePageVisibility(command.hidden);
+        deinterlacer.observePageVisibility(
+          command.hidden,
+          command.at,
+          command.timeOrigin,
+        );
         break;
       case "event":
         video.update(command.video);

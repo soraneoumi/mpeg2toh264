@@ -684,6 +684,8 @@ export class Deinterlacer extends EventTarget {
   /** When the last reading went to the Worker renderer. */
   #clockPostedAt = Number.NEGATIVE_INFINITY;
   #lastLoopAt = 0;
+  /** The time from the animation frame before the last one to the last. */
+  #lastLoopStep = 0;
   /** Deliver captured pictures on the page's refresh during faster playback. */
   #captureRequest: AnimationRequest | null = null;
   /** The document the owner-change listener is on, if any. */
@@ -913,7 +915,12 @@ export class Deinterlacer extends EventTarget {
   #picturesPushed = 0;
   /** Pictures a Worker renderer dropped unshown, as of its last report. */
   #workerPictureDrops = 0;
-  /** Whether the page showing the canvas is hidden; it is then given no refreshes. */
+  /**
+   * Whether the page showing the canvas is hidden. Nothing is put up on it:
+   * the animation frames it is then given, if any, come from a timer and are
+   * no refreshes (Firefox 161 gives one after one, one, two, four seconds
+   * and so on).
+   */
   #pageHidden = false;
   /**
    * Whether no refresh has been filled since the page was hidden: while it
@@ -926,9 +933,9 @@ export class Deinterlacer extends EventTarget {
    * The position of the first refresh filled after the page was last hidden,
    * and the clock's origin then. The position bounds what passed unseen only
    * for as long as playback has been continuous since, which the origin
-   * tells. It is the element's own position where the clock has not caught
-   * up with it: a hidden page sends no readings, so playback resumed while
-   * it was hidden finds the clock still where the element was paused.
+   * tells. The clock that refresh is filled from has a reading from after
+   * the page showed again: this renderer's own, or the one a Worker renderer
+   * is told that the page shows with.
    */
   #unseenUntil = Number.NaN;
   #unseenOrigin = Number.NaN;
@@ -1485,12 +1492,7 @@ export class Deinterlacer extends EventTarget {
       } satisfies WorkerCommand,
       [offscreen],
     );
-    if (this.#pageHidden)
-      worker.postMessage({
-        type: "pageVisibility",
-        hidden: true,
-        video: this.#workerVideoState(),
-      } satisfies WorkerCommand);
+    if (this.#pageHidden) this.#postPageVisibility();
   }
 
   /** Apply Worker notifications and release the wait for the next input frame. */
@@ -2500,9 +2502,9 @@ export class Deinterlacer extends EventTarget {
 
   /**
    * Whether something ending at `end` that goes unshown counts against the
-   * renderer. A hidden page is given no refreshes, so nothing goes up from
-   * when it is hidden until the first refresh after it shows again, and what
-   * ended by that refresh passed unseen. Neither was dropped for being late,
+   * renderer. Nothing goes up on a hidden page, from when it is hidden until
+   * the first refresh after it shows again, and what ended by that refresh
+   * passed unseen. Neither was dropped for being late,
    * and counting them would report a background tab as thousands of dropped
    * frames, and every return to it as one more.
    */
@@ -2518,19 +2520,50 @@ export class Deinterlacer extends EventTarget {
   #setPageHidden(hidden: boolean): void {
     if (hidden === this.#pageHidden) return;
     this.#pageHidden = hidden;
-    this.#worker?.postMessage({
-      type: "pageVisibility",
-      hidden,
-      video: this.#workerVideoState(),
-    } satisfies WorkerCommand);
+    this.#postPageVisibility();
     if (hidden) this.#unseen = true;
   }
 
   /**
-   * @internal Tell a Worker renderer whether the page showing its canvas is
-   * hidden. It has no document of its own to ask.
+   * Tell the Worker renderer whether the page is hidden, with a reading of
+   * the element's clock. The one that goes with the page showing again is a
+   * reading like any other to those that follow, which keep their distance
+   * from it.
    */
-  observePageVisibility(hidden: boolean): void {
+  #postPageVisibility(): void {
+    const worker = this.#worker;
+    if (!worker) return;
+    const at = performance.now();
+    worker.postMessage({
+      type: "pageVisibility",
+      hidden: this.#pageHidden,
+      video: this.#workerVideoState(),
+      at,
+      timeOrigin: performance.timeOrigin,
+    } satisfies WorkerCommand);
+    if (!this.#pageHidden) this.#clockPostedAt = at;
+  }
+
+  /**
+   * @internal Tell a Worker renderer whether the page showing its canvas is
+   * hidden. It has no document of its own to ask. `at`, on the clock whose
+   * origin is `timeOrigin`, is when the element state that has been applied
+   * to the Worker's video was read.
+   *
+   * A reading goes out with each of the page's animation frames, and a
+   * hidden page is given none, or one from a timer every few seconds (as
+   * Firefox does, after one, one, two, four seconds and so on). Meanwhile the
+   * clock ran on by itself at the playback rate, while the sound went at the
+   * speed it is held to the display with and the output device's own. The
+   * reading that comes with the page showing again puts the clock back on
+   * the sound before the first refresh is filled from it: filled from the
+   * clock as it ran on, that refresh would end the unseen stretch short of
+   * where the sound is, and the count would then jump to the next reading
+   * over pictures counted as dropped.
+   */
+  observePageVisibility(hidden: boolean, at: number, timeOrigin: number): void {
+    if (!hidden && this.#decoded)
+      this.#observeClock(this.#localTime(at, timeOrigin));
     this.#setPageHidden(hidden);
   }
 
@@ -2707,13 +2740,23 @@ export class Deinterlacer extends EventTarget {
    * needs and put up what belongs on it.
    */
   #fillRefresh(time: number, rate: number, paused: boolean): void {
-    if (this.#unseen && !this.#pageHidden) {
+    // A frame given to a hidden page is no refresh, and nothing drawn for it
+    // is seen: the pictures wait, and those that pass are let go as they
+    // are pushed.
+    if (this.#pageHidden) return;
+    if (this.#unseen) {
       // The first refresh since the page was hidden: where it came back.
       this.#unseen = false;
-      this.#unseenUntil = Math.max(time, this.#video.currentTime);
+      this.#unseenUntil = time;
       this.#unseenOrigin = this.#clock.origin;
     }
     const revision = this.#playbackRevision;
+    // What this refresh has passed goes first, so that the pictures it needs
+    // have the outputs to be filtered into. Left queued until they were
+    // shown, the outputs filtered ahead before a stall -- most of the six,
+    // where a page is hidden with them waiting -- kept all but one picture
+    // of the new position out for a refresh, whose fields were late by then.
+    this.#passOver(time, rate, paused, this.#replaceableFrom());
     this.#feed(time, rate);
     if (this.#frameIsCurrent(revision)) this.#showDecoded(time, rate, paused);
   }
@@ -2846,7 +2889,7 @@ export class Deinterlacer extends EventTarget {
     // The waiting picture's successor is not its neighbour, so it is filtered
     // against itself. A new size throws its outputs away anyway.
     if (awaiting && !flushed && (stale || woven) && !resized)
-      this.#emit(true, time, rate);
+      this.#emit(true, time, rate, picture.timestamp);
     if (stale) {
       if (newest !== null) this.#stats.discontinuities++;
       this.#frames = 0;
@@ -2961,11 +3004,18 @@ export class Deinterlacer extends EventTarget {
 
   /**
    * Filter the waiting picture into its outputs: against its successor, or
-   * against itself with `flush`. Each output is queued at its own media time:
-   * a field at its field's time, a film frame at its place in the film
-   * cadence, one picture a frame at the first field's time.
+   * against itself with `flush`, where `follower` is the time of the picture
+   * that comes after it without being its neighbour, if there is one yet.
+   * Each output is queued at its own media time: a field at its field's
+   * time, a film frame at its place in the film cadence, one picture a frame
+   * at the first field's time.
    */
-  #emit(flush: boolean, time: number, rate: number): void {
+  #emit(
+    flush: boolean,
+    time: number,
+    rate: number,
+    follower = Number.POSITIVE_INFINITY,
+  ): void {
     const picture =
       this.#held[flush ? this.#head : (this.#head + HISTORY - 1) % HISTORY]!;
     // Outputs it was given while its successor was late are replaced.
@@ -2973,11 +3023,10 @@ export class Deinterlacer extends EventTarget {
     while (queue.length > 0 && queue.at(-1)!.picture === picture.timestamp)
       queue.pop();
     this.#fieldOrder = picture.topFieldFirst;
-    // When the next output is due: the successor's first, or never, as far
-    // as is known, for a picture filtered against itself.
-    const next = flush
-      ? Number.POSITIVE_INFINITY
-      : this.#held[this.#head]!.timestamp;
+    // When the next output is due: the successor's first; for a picture
+    // filtered against itself, the first of the picture that follows it, or
+    // never, as far as is known.
+    const next = flush ? follower : this.#held[this.#head]!.timestamp;
     const scan = decodedScan(picture);
     const end = picture.timestamp + picture.duration;
     let queued = false;
@@ -3137,37 +3186,58 @@ export class Deinterlacer extends EventTarget {
    * while paused jumps over them.
    */
   #showDecoded(time: number, rate: number, paused: boolean): void {
+    if (!this.#passOver(time, rate, paused, this.#decodedQueue.length)) return;
+    this.#showOutput(this.#decodedQueue.shift()!);
+  }
+
+  /**
+   * Take out of the queue what the refresh at `time` does not show, as far
+   * as the output at `end`: the outputs a jump of the position left behind,
+   * those shown already in an earlier version, and those before the newest
+   * one due, which stays at the head. Returns whether one is due.
+   */
+  #passOver(time: number, rate: number, paused: boolean, end: number): boolean {
     const queue = this.#decodedQueue;
     // Pictures a jump of the position left behind do not go up: the canvas
     // keeps what it shows until a picture of the new position is there.
     let behind = 0;
-    while (behind < queue.length && !this.#wasDue(queue[behind]!.end)) behind++;
-    if (behind > 0) queue.splice(0, behind);
+    while (behind < end && !this.#wasDue(queue[behind]!.end)) behind++;
     // Outputs already shown in an earlier version, filtered against
     // themselves while their successor was late.
-    let replaced = 0;
-    while (replaced < queue.length && queue[replaced]!.time <= this.#shownTime)
+    let replaced = behind;
+    while (replaced < end && queue[replaced]!.time <= this.#shownTime)
       replaced++;
-    if (replaced > 0) queue.splice(0, replaced);
     // Pictures are timed to a 90 kHz tick, so one due exactly at a refresh
     // may be a hair either side of the count.
     const tolerance = TIMESTAMP_TOLERANCE * (paused ? 1 : rate);
     let due = -1;
-    for (let i = 0; i < queue.length && queue[i]!.time <= time + tolerance; i++)
+    for (let i = replaced; i < end && queue[i]!.time <= time + tolerance; i++)
       due = i;
-    if (due < 0) return;
     // Each output passed over while playing was due until the one after it,
     // and late unless that one is due only within the tolerance, which is a
     // choice between two outputs rather than lateness -- as at a start that
     // falls just short of a field.
     if (!paused)
-      for (let i = 0; i < due; i++) {
+      for (let i = replaced; i < due; i++) {
         const until = queue[i + 1]!.time;
         if (until <= time && this.#countable(until)) this.#stats.late++;
       }
-    const entry = queue[due]!;
-    queue.splice(0, due + 1);
-    this.#showOutput(entry);
+    queue.splice(0, Math.max(replaced, due));
+    return due >= 0;
+  }
+
+  /**
+   * Where the outputs of the waiting picture begin in the queue, if it was
+   * filtered against itself: it gets them again when its successor comes,
+   * and counts for itself then what of them the canvas has gone past.
+   */
+  #replaceableFrom(): number {
+    const queue = this.#decodedQueue;
+    let from = queue.length;
+    if (!this.#awaiting || !this.#awaitingFlushed) return from;
+    const picture = this.#held[this.#head]!.timestamp;
+    while (from > 0 && queue[from - 1]!.picture === picture) from--;
+    return from;
   }
 
   /**
@@ -3924,10 +3994,22 @@ export class Deinterlacer extends EventTarget {
    * timestamps wander by a millisecond or so, which is more than the
    * nearest-refresh decision in #present can take; the grid is what it
    * compares against. A frame far off the grid restarts it. (otya)
+   *
+   * The restart takes the frame's time for the grid's phase, and the step to
+   * it for the period only where the step before was as long: a screen that
+   * changed its rate gives one step after another of the new length, and a
+   * single frame off the grid gives one step of any length. A page that shows
+   * again after being hidden is given its first frame at once, at no
+   * refresh's time, and the next at the refresh, a few milliseconds later
+   * (Firefox 161: 2 to 17 ms); taken for the period, that step had the
+   * refreshes after it counted by the millisecond until the grid was
+   * restarted again, and a field passed over at the return.
    */
   #measureRefresh(now: number): void {
     const step = now - this.#lastLoopAt;
+    const previous = this.#lastLoopStep;
     this.#lastLoopAt = now;
+    this.#lastLoopStep = step;
     const refreshes = Math.max(1, Math.round(step / this.#refreshMs));
     const predicted = this.#gridAt + refreshes * this.#refreshMs;
     const error = now - predicted;
@@ -3939,8 +4021,24 @@ export class Deinterlacer extends EventTarget {
     ) {
       // Coalesced callbacks can have nearly identical timestamps at startup.
       // Keep the refresh margin until a physically plausible interval is observed.
-      if (step >= 1 && step <= MAX_PERIOD_MS) this.#refreshMs = step;
+      if (
+        step >= 1 &&
+        step <= MAX_PERIOD_MS &&
+        Math.abs(step - previous) <= step / 4
+      )
+        this.#refreshMs = step;
       this.#gridAt = now;
+      // Decoded pictures are counted a step for each refresh of the grid,
+      // so a count does not outlast the grid it was made on: it starts again
+      // from the clock, as at any start, unless it runs from an announced
+      // start the clock has yet to see. That is every frame of a hidden page
+      // and the first one or two after it shows again: carried over the
+      // hidden time by the refreshes it took, the count was off the sound by
+      // what the sound's speed had moved it meanwhile, and then moved to it
+      // by whole steps over pictures counted as dropped; and counted on from
+      // the frame given at no refresh's time, it was ahead of the sound by
+      // what that frame was short of a refresh.
+      if (Number.isNaN(this.#unconfirmedSince)) this.#counting = false;
       return;
     }
     this.#refreshMs += (error / refreshes) * GRID_PERIOD_GAIN;
