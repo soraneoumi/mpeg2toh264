@@ -114,10 +114,21 @@ export class MediaTakeover {
   #loadedData = false;
   /** A readyState asked for before the duration was known; see `setReadyState`. */
   #pendingReady: Ready | null = null;
-  /** The position while the sound is not running. */
+  /**
+   * The position: where a seek, a start or a stop put it, and from there on
+   * the latest media time heard while the sound's clock is followed.
+   */
   #position = 0;
-  /** Whether the sound is playing, so that the position is the one heard. */
+  /** Whether the sound is playing, as its processor last said. */
   #running = false;
+  /**
+   * Whether the position follows what is heard: from the sound starting to
+   * a pause, a seek or the end. Running out does not end it. What was
+   * rendered before the sound ran out is still on its way to the speaker
+   * for the output latency, the clock tells it up to where the sound
+   * stopped and stands there, and goes on from there when the sound does.
+   */
+  #heard = false;
   #duration = Number.NaN;
   #buffered: { start: number; end: number } | null = null;
   #playedFrom: number | null = null;
@@ -157,11 +168,16 @@ export class MediaTakeover {
     return this.#readyState;
   }
 
-  /** The position the element reports. */
+  /**
+   * The position the element reports. Only a seek takes it back, as a media
+   * element's: the sound's clock is followed forward, and where it tells
+   * nothing -- before a start is heard, or with its mapping to real time
+   * lost -- or something earlier, the position stands where it was.
+   */
   get currentTime(): number {
-    if (this.#running) {
+    if (this.#heard) {
       const heard = this.#handlers.heard();
-      if (!Number.isNaN(heard)) return heard;
+      if (heard > this.#position) this.#position = heard;
     }
     return this.#position;
   }
@@ -282,14 +298,17 @@ export class MediaTakeover {
     this.#fire("seeked");
   }
 
-  /** The sound started playing at media time `media`. */
+  /** The sound started playing at media time `media`, or took up again there. */
   soundStarted(media: number): void {
     // Reports keep coming while it plays, made when the sound is rendered,
-    // which is ahead of what is heard; the position is only the fallback for
-    // before the first of them is heard, and that is where it started.
+    // which is ahead of what is heard.
     if (this.#running) return;
-    this.#position = media;
     this.#running = true;
+    if (!this.#heard) {
+      // Where it starts, which is the position until the start is heard.
+      this.#heard = true;
+      this.#position = media;
+    }
     this.#playedFrom ??= media;
     if (this.#paused) return;
     this.#fire("playing");
@@ -300,12 +319,15 @@ export class MediaTakeover {
    * The sound stopped at media time `media`: run out (`waiting` follows from
    * the readyState the caller sets), paused, or at the end of the media.
    */
-  soundStopped(media: number, ended: boolean): void {
-    this.#position = media;
+  soundStopped(media: number, why: "starved" | "paused" | "ended"): void {
     this.#running = false;
     this.#stopTimeupdate();
+    // Run out: the position goes on to `media` as that is heard; see `#heard`.
+    if (why === "starved") return;
+    this.#heard = false;
+    this.#position = media;
     // Reported for as long as the sound stays at its end, and an event once.
-    if (!ended || this.#ended) return;
+    if (why !== "ended" || this.#ended) return;
     this.#ended = true;
     this.#fire("timeupdate");
     if (!this.#paused) {
@@ -315,13 +337,6 @@ export class MediaTakeover {
     this.#fire("ended");
   }
 
-  /** Where the media begins, for a load whose first media is later than zero. */
-  place(time: number): void {
-    if (this.#running || time <= this.#position) return;
-    this.#position = time;
-    this.#fire("timeupdate");
-  }
-
   #seekTo(time: number): void {
     if (!Number.isFinite(time))
       throw new TypeError(`currentTime cannot be ${time}`);
@@ -329,6 +344,7 @@ export class MediaTakeover {
     if (Number.isFinite(this.#duration))
       target = Math.min(target, this.#duration);
     this.#running = false;
+    this.#heard = false;
     this.#stopTimeupdate();
     this.#ended = false;
     this.#seeking = true;
@@ -366,8 +382,11 @@ export class MediaTakeover {
 
   #pause(): void {
     if (this.#paused) return;
+    // Where it is heard now; the processor's report then says where the
+    // sound stopped, which is where it takes up again.
     this.#position = this.currentTime;
     this.#running = false;
+    this.#heard = false;
     this.#paused = true;
     this.#stopTimeupdate();
     this.#handlers.pause();

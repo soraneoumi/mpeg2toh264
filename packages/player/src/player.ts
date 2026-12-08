@@ -1056,11 +1056,11 @@ export class Mpeg2TsPlayer extends EventTarget {
         }
         break;
       case "starved":
-        takeover.soundStopped(position.media, false);
+        takeover.soundStopped(position.media, "starved");
         takeover.setReadyState(Ready.CurrentData);
         break;
       case "paused":
-        takeover.soundStopped(position.media, false);
+        takeover.soundStopped(position.media, "paused");
         break;
       case "ended":
         // A seek to the very end has nothing to buffer before it ends.
@@ -1068,7 +1068,7 @@ export class Mpeg2TsPlayer extends EventTarget {
           this.#soundReady = true;
           this.#startIfReady();
         }
-        takeover.soundStopped(position.media, true);
+        takeover.soundStopped(position.media, "ended");
         break;
       case "buffering":
         break;
@@ -1468,11 +1468,6 @@ export class Mpeg2TsPlayer extends EventTarget {
    * held back for them has not been let into the element any earlier.
    */
   #placePlayhead(time: number): void {
-    // Decode mode's timeline is the sound's, which starts where it starts.
-    if (this.#takeover) {
-      this.#takeover.place(time);
-      return;
-    }
     if (this.video.currentTime >= time) return;
     this.video.currentTime = time;
     // Read back, since the element keeps a time only to its own precision.

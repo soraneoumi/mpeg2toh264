@@ -1718,6 +1718,68 @@ function canvasDraws(result, from = -Infinity, to = Infinity) {
   );
 }
 
+// The sound runs out and takes up again. The player says `waiting` when the
+// sound it renders runs out, which is ahead of what is heard by the output
+// latency: the position it reports goes on for that long, stands for as
+// long as nothing was rendered, and goes on. The pictures stay with it. None
+// is dropped, and those after the stand go up on time.
+for (const rendering of ["main", "worker"]) {
+  const pictures = stream({ count: 400 });
+  const media = playing();
+  // The same playback left to run on, for the time before the sound stood.
+  const untilStood = playing();
+  const marks = {};
+  const steps = timeline(
+    [4, (control) => event(control, "waiting")],
+    [
+      4.08,
+      (control) => {
+        marks.stood = control.now();
+        media.set(control.now(), control.video.currentTime, 0);
+      },
+    ],
+    [
+      4.2,
+      (control) => {
+        marks.resumed = control.now();
+        media.set(control.now(), control.video.currentTime, 1);
+      },
+    ],
+  );
+  const { result, refreshMs, stats } = await play({
+    seconds: 7,
+    media,
+    pictures,
+    rendering,
+    script: (vsync, control, context) => steps(control, context),
+  });
+  assert.equal(
+    stats.missed,
+    0,
+    `${rendering}: ${stats.missed} pictures dropped where the sound ran out`,
+  );
+  const shown = appearances(result, outputs(pictures), refreshMs);
+  // With the sound up to where it stood.
+  checkTiming(
+    `${rendering}, the sound running out`,
+    shown,
+    untilStood,
+    refreshMs,
+    { from: BASE_MS + 3000, to: marks.stood - 50, toleranceMs: 1.5 },
+  );
+  // And again within a few refreshes of its taking up again.
+  checkTiming(
+    `${rendering}, the sound taken up again`,
+    shown,
+    media,
+    refreshMs,
+    { from: marks.resumed + 100, toleranceMs: 1.5 },
+  );
+  console.log(
+    `ok sound run out and taken up again (${rendering}): no picture dropped, ${stats.late} late, on time before and after`,
+  );
+}
+
 // The producer stalls and then catches up with pictures whose time has
 // passed: those are dropped, and the newest due is shown.
 {

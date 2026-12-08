@@ -614,17 +614,6 @@ try {
     worker.send({ type: "pictures-end", id, epoch: epoch + 1 });
     assert.equal(deinterlacer.calls.at(-1), "finish");
 
-    // The worker saying the media begins later moves the position, and is
-    // no seek.
-    worker.send({ type: "seek", id, time: 10.5 });
-    assert.equal(video.currentTime, 10.5);
-    assert.equal(
-      worker.take("need").filter((n) => n.epoch !== epoch + 1).length,
-      0,
-    );
-    worker.send({ type: "seek", id, time: 10.2 });
-    assert.equal(video.currentTime, 10.5, "never backwards");
-
     // The end of the media: paused, `pause` then `ended`; play() starts over.
     await video.play();
     node.report({ epoch: epoch + 1, state: "playing", media: 10.5, speed: 1 });
