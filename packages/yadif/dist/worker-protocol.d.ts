@@ -110,12 +110,18 @@ export type WorkerCommand = {
     at: number;
     timeOrigin: number;
 }
-/** Whether the page showing the canvas is hidden, which a Worker cannot see. */
-/** Whether the page showing the canvas is hidden, which a Worker cannot see, with the element's state then. */
+/**
+ * Whether the page showing the canvas is hidden, which a Worker cannot see,
+ * with a reading of the element's clock as `clock` carries one: a hidden
+ * page sends few or none, so the one that comes with the page showing
+ * again may be the first in a long while.
+ */
  | {
     type: "pageVisibility";
     hidden: boolean;
     video: WorkerVideoState;
+    at: number;
+    timeOrigin: number;
 } | {
     type: "event";
     name: "emptied" | "pause" | "ended" | "seeking" | "seeked" | "ratechange" | "waiting";

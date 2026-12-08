@@ -55,7 +55,11 @@ export declare class DisplayLock {
     get period(): number;
     /**
      * The first refresh at or after `wall` on the grid of those seen, as an
-     * animation frame's time; NaN while the period is not known.
+     * animation frame's time. NaN while the grid is not known: before the
+     * period is, and after a frame that did not follow the one before it by a
+     * period -- the first a page is given as it shows again comes at once, at
+     * no refresh's time, and the grid it shows on is where the frames after it
+     * fall.
      */
     refreshAfter(wall: number): number;
     /** Take one animation frame. */
