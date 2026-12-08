@@ -619,9 +619,8 @@ class Playback {
       decoder.begin(step.unit);
       for (const picture of step.unit.pictures) {
         const info = decoder.next(shows(picture, step.from));
-        if (info === undefined) continue;
-        this.#sendPicture(info, step.epoch);
-        pictures++;
+        if (info !== undefined && this.#sendPicture(info, step.epoch))
+          pictures++;
       }
     } catch {
       this.#pictures!.failed();
@@ -629,10 +628,7 @@ class Playback {
       // Decoding begins again at a later unit, which comes after the anchor
       // held back.
       const held = decoder.flush();
-      if (held !== undefined) {
-        this.#sendPicture(held, step.epoch);
-        pictures++;
-      }
+      if (held !== undefined && this.#sendPicture(held, step.epoch)) pictures++;
     }
     const converter = this.#packager;
     if (!converter) return;
@@ -640,8 +636,13 @@ class Playback {
     this.#report(converter);
   }
 
-  /** Copy out the picture the decoder handed out last and send it to the page. */
-  #sendPicture(info: DecodedPictureInfo, epoch: number): void {
+  /**
+   * Copy out the picture the decoder handed out last and send it to the
+   * page, where the schedule hands it out: once, and in presentation order
+   * within its epoch. Returns whether it went.
+   */
+  #sendPicture(info: DecodedPictureInfo, epoch: number): boolean {
+    if (!this.#pictures!.handOut(epoch, info.time)) return false;
     const data = this.#buffers.take(info.byteLength);
     this.#decoder!.copy(new Uint8Array(data));
     post(
@@ -666,6 +667,7 @@ class Playback {
       },
       [data],
     );
+    return true;
   }
 
   /** Hand a step to whichever way the media leaves this worker. */

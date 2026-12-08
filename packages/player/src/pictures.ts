@@ -41,10 +41,11 @@ export function shows(
 }
 
 /**
- * A request that starts this far before the last one is a jump back, not
- * the clock wavering.
+ * How far apart two picture times are at most to be the same moment, in
+ * seconds: a picture is handed out only where it is later than the one
+ * before it by more, which is how a renderer tells the two apart.
  */
-const BACKWARD_TOLERANCE_SECONDS = 0.05;
+const SAME_MOMENT_SECONDS = 0.001;
 
 interface Entry<U> {
   readonly unit: U;
@@ -60,12 +61,22 @@ interface Entry<U> {
  *
  * A request (`need`) names an epoch and a span of media time. Decoding goes
  * on from where it stopped while requests follow on from each other; a new
- * epoch, a jump back, or a jump forward past the unit after the next one
- * starts again at the latest unit a decoder can begin at, at or before the
- * request. Until the store holds one, nothing is decoded. No unit is begun
- * whose pictures all start after the request, unless the decoder is holding
- * back a picture the request reaches: it lets an anchor out only once it
- * decodes the next one.
+ * epoch, or a jump forward past the unit after the next one, starts again at
+ * the latest unit a decoder can begin at, at or before the request. Until
+ * the store holds one, nothing is decoded. No unit is begun whose pictures
+ * all start after the request, unless the decoder is holding back a picture
+ * the request reaches: it lets an anchor out only once it decodes the next
+ * one.
+ *
+ * The pictures of an epoch are handed out once each, in presentation order
+ * (`handOut`): that is what the page is promised, and its renderer refuses a
+ * picture that is not later than the one before it. The page goes back only
+ * with a new epoch. A request that starts before the last one of its epoch
+ * is the position read a little earlier -- the clock of what is heard set
+ * right, or the sound taking up again where it stopped -- and its pictures
+ * went out already: decoding stays where it is. Whatever decoding makes
+ * again, after it started again inside an epoch or from a stream that lost
+ * pictures on the way, is not handed out twice.
  *
  * Decoding can begin only at some units, a group of pictures apart, so the
  * units are kept and dropped a group at a time: the earliest one held is
@@ -83,6 +94,13 @@ export class PictureSchedule<U extends ScheduledUnit> {
   #highestEpoch = -1;
   #window: { from: number; until: number } | null = null;
   #lastFrom = Number.NEGATIVE_INFINITY;
+  /**
+   * The last picture handed out: its epoch and its time. Kept through
+   * `clear`: a seek's request can be served from the units held before the
+   * seek itself has the input read again for the same epoch.
+   */
+  #handedOutEpoch: number | null = null;
+  #handedOut = Number.NEGATIVE_INFINITY;
   /** The next unit to decode, or null when decoding has to begin again. */
   #cursor: number | null = null;
   #resetPending = false;
@@ -231,8 +249,6 @@ export class PictureSchedule<U extends ScheduledUnit> {
       this.#cursor = null;
       this.#broken = false;
       this.#endAnnounced = false;
-    } else if (from < this.#lastFrom - BACKWARD_TOLERANCE_SECONDS) {
-      this.#cursor = null;
     } else if (this.#cursor !== null) {
       // Measured against the last request as well as the cursor: decoding
       // that is catching up after starting again is not a jump.
@@ -306,6 +322,22 @@ export class PictureSchedule<U extends ScheduledUnit> {
     const reset = this.#resetPending;
     this.#resetPending = false;
     return { unit: entry.unit, reset, from, epoch };
+  }
+
+  /**
+   * Whether the picture at `time`, decoded for a request of `epoch`, goes to
+   * the page: one of the epoch being served that is later than the last one
+   * that went. The page then has it.
+   */
+  handOut(epoch: number, time: number): boolean {
+    if (epoch !== this.#epoch) return false;
+    if (epoch !== this.#handedOutEpoch) {
+      this.#handedOutEpoch = epoch;
+      this.#handedOut = Number.NEGATIVE_INFINITY;
+    }
+    if (!(time > this.#handedOut + SAME_MOMENT_SECONDS)) return false;
+    this.#handedOut = time;
+    return true;
   }
 
   /** Nothing to decode now; `exhausted` says whether anything is to come. */

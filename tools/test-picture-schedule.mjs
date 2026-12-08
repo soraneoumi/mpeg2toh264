@@ -164,23 +164,64 @@ try {
     assert.ok(drain(schedule, shows).every((step) => !step.reset));
   }
 
-  // Backward in the same epoch, and a new epoch, both start again.
+  // A request that starts before the last one of its epoch does not start
+  // decoding again: the page has those pictures, and goes back only with a
+  // new epoch, which does.
   {
     const schedule = new PictureSchedule(10);
     for (const unit of all) schedule.add(unit);
     schedule.need(0, 1.2, 1.5);
     assert.equal(drain(schedule, shows)[0].unit.name, "2.0");
-    schedule.need(0, 0.5, 0.8);
+    for (const back of [0.04, 0.2, 0.7]) {
+      schedule.need(0, 1.2 - back, 1.5 - back);
+      assert.deepEqual(
+        drain(schedule, shows),
+        [],
+        `${back} s back in the same epoch decodes nothing again`,
+      );
+    }
+    // The position comes forward again: decoding goes on where it was.
+    schedule.need(0, 1.28, 1.58);
     let steps = drain(schedule, shows);
-    // Group 1's intra picture is at 0.56 s, after the request: its leading
-    // pictures need group 0.
-    assert.equal(steps[0].unit.name, "0.0", "back to group 0");
-    assert.equal(steps[0].reset, true);
+    assert.ok(steps.length > 0, "forward again");
+    assert.ok(
+      steps.every((step) => !step.reset),
+      "going on, not starting again",
+    );
     schedule.need(1, 0.6, 0.9);
     steps = drain(schedule, shows);
     assert.equal(steps[0].unit.name, "1.0", "a new epoch starts again");
     assert.equal(steps[0].reset, true);
     assert.equal(steps[0].epoch, 1);
+  }
+
+  // The pictures of an epoch are handed out once each and in presentation
+  // order, whatever order a decoder lets them out in: from a stream that
+  // lost pictures on the way, one comes out late, twice, or at the time of
+  // another.
+  {
+    const schedule = new PictureSchedule(10);
+    for (const unit of all) schedule.add(unit);
+    schedule.need(0, 0, 0.3);
+    assert.equal(schedule.handOut(1, 0), false, "an epoch not asked for yet");
+    const out = [];
+    for (const time of [0, 0.04, 0.12, 0.08, 0.12, 0.1205, 0.16, 0.16, 0.2])
+      if (schedule.handOut(0, time)) out.push(time);
+    assert.deepEqual(out, [0, 0.04, 0.12, 0.16, 0.2]);
+    // A new epoch has had none of them; the one left gets no more.
+    schedule.need(1, 0.1, 0.4);
+    assert.equal(schedule.handOut(0, 0.24), false, "the epoch left");
+    assert.equal(schedule.handOut(1, 0.08), true, "the new epoch's first");
+    assert.equal(schedule.handOut(1, 0.08), false, "and not again");
+    // A seek's request is served from the units held, and then the seek has
+    // the input read again for the same epoch: what went out stays out.
+    schedule.clear(1);
+    for (const unit of all) schedule.add(unit);
+    schedule.need(1, 0.1, 0.4);
+    assert.equal(schedule.handOut(1, 0.08), false, "read again, same epoch");
+    assert.equal(schedule.handOut(1, 0.12), true, "and on from there");
+    schedule.need(2, 0, 0.3);
+    assert.equal(schedule.handOut(2, 0), true, "the next epoch starts over");
   }
 
   // Outside what is held: nothing until a unit to start at arrives.

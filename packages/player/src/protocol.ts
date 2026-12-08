@@ -265,8 +265,11 @@ export type Command =
     }
   /**
    * Decode mode: the pictures from `from` to `until`, in media seconds, are
-   * wanted. A request of a new epoch, or one that jumps, starts decoding
-   * again; one of an epoch older than the last `reset` is ignored.
+   * wanted. A request of a new epoch, or one that jumps forward, starts
+   * decoding again; one of an epoch older than the last `reset` is ignored.
+   * Inside an epoch the position only goes forward: a request that starts
+   * before the last one brings no picture back, and a move back is a new
+   * epoch.
    */
   | { type: "need"; id: number; epoch: number; from: number; until: number }
   /** A picture's buffer back from the renderer, to be used again. */
@@ -325,7 +328,12 @@ export type Notification =
       id: number;
       range: { start: number; end: number } | null;
     }
-  /** Decode mode: a picture decoded for a request of `epoch`, in presentation order within it. */
+  /**
+   * Decode mode: a picture decoded for a request of `epoch`. The pictures of
+   * an epoch come once each and in presentation order, each later than the
+   * one before it, whatever the requests did and whatever the stream lost
+   * on the way.
+   */
   | { type: "picture"; id: number; epoch: number; picture: DecodedPicture }
   /** Decode mode: every picture after the request of `epoch` has been sent. */
   | { type: "pictures-end"; id: number; epoch: number }
