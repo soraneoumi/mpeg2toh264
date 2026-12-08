@@ -25,6 +25,10 @@ impl Reorderable for ShownFrame {
     fn picture_type(&self) -> PictureType {
         self.frame.picture_type()
     }
+
+    fn shown_after(&self, held: &Self) -> bool {
+        self.time > held.time
+    }
 }
 
 /// Where one plane sits when the three are packed one after another.
@@ -56,7 +60,8 @@ pub fn packed_planes(frame: &DecodedFrame) -> [PackedPlane; 3] {
 /// Decodes units in decode order, keeping references from one to the next,
 /// and hands out what they show in display order, as [`DisplayOrder`] puts
 /// it: an I or P picture comes out once the next one is decoded, so it waits
-/// across the end of its unit.
+/// across the end of its unit. The order is that of the times the units gave,
+/// also where an I or P picture was lost before it reached a unit.
 ///
 /// Nothing is decoded after [`Self::reset`], or after a unit or picture that
 /// failed, until an I picture arrives; a B picture is decoded only with two
@@ -153,9 +158,9 @@ impl UnitDecoder {
     }
 
     /// Decode the next frame of the unit and return the picture due for
-    /// display, if one is: this one when it is a B picture, the one held back
-    /// when it is an I or P picture. `show` is false for a picture needed only
-    /// as a reference, which skips a B picture altogether.
+    /// display, if one is: this one when it is a B picture shown before the
+    /// one held back, the one held back otherwise. `show` is false for a
+    /// picture needed only as a reference, which skips a B picture altogether.
     ///
     /// A picture the decoder refuses fails; after an I or P picture, decoding
     /// waits for the next I picture.
@@ -208,7 +213,7 @@ impl UnitDecoder {
         self.display.flush()
     }
 
-    /// The picture held back until the next I or P picture is decoded.
+    /// The picture held back until one shown after it is decoded.
     pub fn held(&self) -> Option<&ShownFrame> {
         self.display.held()
     }

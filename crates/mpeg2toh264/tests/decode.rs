@@ -481,6 +481,59 @@ fn a_unit_that_fails_leaves_the_decoder_waiting_for_an_intra_unit() {
     assert!(after[1..] == wanted[..], "after the intra unit");
 }
 
+#[test]
+fn pictures_stay_in_display_order_where_an_anchor_was_lost() {
+    let (_, units) = decode_mode_units("ibbp.m2v", 3);
+    let total: usize = units
+        .iter()
+        .map(|unit| match unit {
+            Fragment::Video { pictures, .. } => pictures.len(),
+            _ => unreachable!(),
+        })
+        .sum();
+    // A unit of a P picture and the B pictures coded after it, late enough
+    // for those to have two references without it.
+    let lost = units
+        .iter()
+        .rposition(|unit| {
+            matches!(unit, Fragment::Video { intra: false, pictures, .. } if pictures.len() > 1)
+        })
+        .expect("a P picture with B pictures after it");
+    let mut decoder = UnitDecoder::new();
+    let mut shown = decode_units(&mut decoder, &units[..lost], f64::NEG_INFINITY);
+    let held = decoder.held().expect("an anchor held back").time;
+    // The unit as it is where its P picture never arrived: the B pictures
+    // alone, which are shown after the anchor held back from before it.
+    let Fragment::Video { data, pictures, .. } = &units[lost] else {
+        unreachable!()
+    };
+    let orphans = &pictures[1..];
+    assert!(orphans.iter().all(|picture| picture.time > held));
+    decoder
+        .begin(data, false, orphans.iter().copied())
+        .expect("the unit parses");
+    for _ in orphans {
+        if let Some(frame) = decoder.next(true).expect("decodes") {
+            shown.push(shown_samples(&frame));
+        }
+    }
+    shown.extend(decode_units(
+        &mut decoder,
+        &units[lost + 1..],
+        f64::NEG_INFINITY,
+    ));
+    if let Some(frame) = decoder.flush() {
+        shown.push(shown_samples(&frame));
+    }
+    let times: Vec<f64> = shown.iter().map(|(time, _)| *time).collect();
+    assert!(
+        times.windows(2).all(|pair| pair[0] < pair[1]),
+        "pictures out of display order: {times:?}"
+    );
+    // Every picture but the lost one is shown.
+    assert_eq!(shown.len(), total - 1);
+}
+
 /// `data` with a sequence display extension carrying `matrix` after each
 /// sequence extension.
 fn with_display_extension(data: &[u8], matrix: u8) -> Vec<u8> {
