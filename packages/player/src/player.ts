@@ -1681,7 +1681,15 @@ export class Mpeg2TsPlayer extends EventTarget {
     this.video.load();
   }
 
+  /**
+   * The load has failed, wherever the failure was noticed: it ends as a
+   * stopped one does. The worker stops reading the input, and whatever it
+   * sent before it heard of that belongs to no load.
+   */
   #fail(error: Error): void {
+    const id = this.#generation;
+    this.#generation++;
+    this.#worker?.postMessage({ type: "stop", id } satisfies Command);
     this.#teardown();
     this.#setState("error");
     this.#settle(error);

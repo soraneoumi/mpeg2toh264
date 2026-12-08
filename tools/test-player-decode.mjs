@@ -824,6 +824,30 @@ try {
       errors[0].message,
       "the decoded pictures cannot be shown: the context was lost",
     );
+    // A failure noticed on the page ends the load in the worker too, which
+    // would go on reading the input; and what the worker sent before it
+    // heard of that belongs to no load.
+    assert.deepEqual(
+      worker.take("stop").map((command) => command.id),
+      [first.id],
+      "the worker is told to stop",
+    );
+    const pushed = made[0].calls.length;
+    worker.send({
+      type: "picture",
+      id: first.id,
+      epoch: 1,
+      picture: {
+        timestamp: 5,
+        duration: 0.033,
+        displayWidth: 1920,
+        displayHeight: 1080,
+        data: new ArrayBuffer(8),
+      },
+    });
+    worker.send({ type: "completed", id: first.id });
+    assert.equal(made[0].calls.length, pushed, "no picture after the failure");
+    assert.equal(player.state, "error", "the failure stays");
 
     const again = player.load("https://example.invalid/h.ts");
     assert.equal(made.length, 2, "a new renderer for the next load");
