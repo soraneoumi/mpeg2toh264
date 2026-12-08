@@ -304,7 +304,8 @@ export class MediaTakeover {
     this.#position = media;
     this.#running = false;
     this.#stopTimeupdate();
-    if (!ended) return;
+    // Reported for as long as the sound stays at its end, and an event once.
+    if (!ended || this.#ended) return;
     this.#ended = true;
     this.#fire("timeupdate");
     if (!this.#paused) {
