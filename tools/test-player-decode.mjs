@@ -191,6 +191,40 @@ globalThis.document = Object.assign(new EventTarget(), {
   visibilityState: "visible",
 });
 
+/** The screen wake lock as a browser gives it: none to a hidden page. */
+class FakeWakeLock {
+  requests = 0;
+  held = [];
+  async request(type) {
+    assert.equal(type, "screen");
+    this.requests++;
+    if (document.visibilityState !== "visible")
+      throw new DOMException("the page is hidden", "NotAllowedError");
+    const sentinel = Object.assign(new EventTarget(), {
+      release: async () => {
+        if (!this.held.includes(sentinel)) return;
+        this.held = this.held.filter((other) => other !== sentinel);
+        sentinel.dispatchEvent(new Event("release"));
+      },
+    });
+    this.held.push(sentinel);
+    return sentinel;
+  }
+}
+/** Hide or show the page. A browser takes the wake locks of a page it hides. */
+function showPage(visible) {
+  document.visibilityState = visible ? "visible" : "hidden";
+  if (!visible)
+    for (const sentinel of navigator.wakeLock.held) sentinel.release();
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+// Node has had a `navigator` since 21, and none before.
+if (globalThis.navigator === undefined) globalThis.navigator = {};
+Object.defineProperty(globalThis.navigator, "wakeLock", {
+  configurable: true,
+  value: new FakeWakeLock(),
+});
+
 try {
   await build({
     entryPoints: ["packages/player/src/player.ts"],
@@ -880,6 +914,62 @@ try {
     player.destroy();
   }
   document.visibilityState = "visible";
+
+  // The screen is kept on while the element plays, as it is for an element
+  // that plays video itself: asked for at play and let go at pause. The
+  // browser takes it back from a hidden page and does not return it, so it
+  // is asked for again when the page shows -- without that the screen goes
+  // off under a viewer who has been to another tab once.
+  {
+    const wakeLock = navigator.wakeLock;
+    const video = new FakeVideo();
+    const player = new Mpeg2TsPlayer(video, {
+      mediaSource: "worker",
+      deinterlacer: () => fakeDeinterlacer(true),
+    });
+    const loaded = player.load("https://example.invalid/k.ts");
+    const worker = FakeWorker.last;
+    const [load] = worker.take("load");
+    const [need] = worker.take("need");
+    worker.send({ type: "opened", id: load.id });
+    await loaded;
+    await wait(0);
+    assert.equal(wakeLock.held.length, 0, "not playing yet");
+    await video.play();
+    await wait(0);
+    assert.equal(wakeLock.held.length, 1, "playing");
+    showPage(false);
+    await wait(0);
+    assert.equal(wakeLock.held.length, 0, "the browser took it back");
+    showPage(true);
+    await wait(0);
+    assert.equal(wakeLock.held.length, 1, "the page shows again");
+    video.pause();
+    await wait(0);
+    assert.equal(wakeLock.held.length, 0, "paused");
+    const asked = wakeLock.requests;
+    showPage(false);
+    showPage(true);
+    await wait(0);
+    assert.equal(wakeLock.requests, asked, "nothing to keep on while paused");
+    await video.play();
+    await wait(0);
+    assert.equal(wakeLock.held.length, 1, "playing again");
+    // The sound at its end reports so for as long as it stays there; the
+    // element ends once, and lets the screen go with its pause.
+    let ended = 0;
+    video.addEventListener("ended", () => ended++);
+    const node = FakeAudioWorkletNode.last;
+    for (let report = 0; report < 3; report++)
+      node.report({ epoch: need.epoch, state: "ended", media: 600 });
+    await wait(0);
+    assert.equal(ended, 1, `ended fired ${ended} times`);
+    assert.equal(wakeLock.held.length, 0, "ended");
+    player.stop();
+    await wait(0);
+    assert.equal(wakeLock.held.length, 0, "the load is gone");
+    player.destroy();
+  }
 
   console.log("player decode-mode tests passed");
 } finally {

@@ -39,6 +39,7 @@ import {
 import bundledWorkerURL from "./worker.ts?worker&url";
 import { DisplayLock } from "./display-lock.js";
 import { MediaTakeover, Ready } from "./media-takeover.js";
+import { ScreenAwake } from "./screen-awake.js";
 import { SoundOutput } from "./sound-output.js";
 import { SoundClock, type SoundPosition } from "./sound/index.js";
 
@@ -424,6 +425,9 @@ export class Mpeg2TsPlayer extends EventTarget {
   #sound: SoundOutput | null = null;
   #takeover: MediaTakeover | null = null;
   #lock: DisplayLock | null = null;
+  /** Decode mode: what keeps the screen on while the element plays. */
+  #awake: ScreenAwake | null = null;
+  #onPausedChange = (): void => this.#awake?.set(!this.video.paused);
   /**
    * The output device's drift the last load's lock learnt (see
    * `DisplayLock`), which the next starts from: the device is the context's,
@@ -867,6 +871,10 @@ export class Mpeg2TsPlayer extends EventTarget {
     sound.control({ type: "volume", gain: takeover.gain });
     sound.control({ type: "dual-mono", sub: this.#dualMonoSub });
     takeover.install();
+    // `play` and `pause` are the takeover's, fired as its `paused` changes.
+    this.#awake = new ScreenAwake();
+    this.video.addEventListener("play", this.#onPausedChange);
+    this.video.addEventListener("pause", this.#onPausedChange);
     // The animation frames that place a start are the page's.
     document.addEventListener("visibilitychange", this.#onVisibility);
     this.#sound = sound;
@@ -1661,6 +1669,10 @@ export class Mpeg2TsPlayer extends EventTarget {
     this.#takeover?.uninstall();
     document.removeEventListener("visibilitychange", this.#onVisibility);
     this.#takeover = null;
+    this.video.removeEventListener("play", this.#onPausedChange);
+    this.video.removeEventListener("pause", this.#onPausedChange);
+    this.#awake?.close();
+    this.#awake = null;
     if (this.#objectUrl) URL.revokeObjectURL(this.#objectUrl);
     this.#objectUrl = null;
     this.#source?.remove();
