@@ -210,6 +210,100 @@ try {
     );
     console.log(`refresh period: ${lock.period.toFixed(4)} ms at 144 Hz`);
   }
+
+  // A page that was hidden for a while and shows again, with the frame times
+  // Firefox 161 gave one on a 59.95 Hz screen. A hidden page is given frames
+  // from a timer -- after one, one, two, four, eight seconds -- at no
+  // refresh's time, and the first frame after it shows again is as far off
+  // the refreshes. None of those gaps is one refresh following another, and
+  // the speed sent stays where it was. Counted as whole periods, they moved
+  // it by up to 0.4 % for the four seconds they stayed in the window.
+  {
+    const refreshMs = 16.6805;
+    let most = 0;
+    for (const hidden of [
+      [1000.0, 662.1, 3.2],
+      [1000.2, 1000.2, 2000.5, 1822.2, 12.7],
+      [1000.3, 1000.3, 2000.1, 4000.3, 5907.8, 17.1],
+      [1000.5, 999.9, 2000.4, 4000.4, 8000.1, 16000.1, 264.5, 8.9],
+    ]) {
+      let adjust = 1;
+      const lock = new DisplayLock((ratio) => (adjust = ratio));
+      let now = 1000.37;
+      const frame = () =>
+        lock.frame({
+          now,
+          step: field,
+          rate: 1,
+          active: true,
+          avDifference: 0,
+        });
+      for (let index = 0; index < 600; index++, now += refreshMs) frame();
+      const before = adjust;
+      now -= refreshMs;
+      for (const gap of hidden) {
+        now += gap;
+        frame();
+      }
+      let moved = 0;
+      for (let index = 0; index < 600; index++) {
+        now += refreshMs;
+        frame();
+        moved = Math.max(moved, Math.abs(adjust / before - 1));
+      }
+      assert.ok(
+        moved < 3e-4,
+        `after ${hidden.length} frames of a hidden page: the speed moved by ${(moved * 100).toFixed(3)} %`,
+      );
+      most = Math.max(most, moved);
+    }
+    console.log(
+      `a page hidden and shown again: the speed moved by at most ${(most * 100).toFixed(3)} %`,
+    );
+  }
+  // A start is placed on the grid of refreshes, which is known from a frame
+  // that followed the one before it by a period. The first frame a page is
+  // given as it shows again comes at once, at no refresh's time, and the
+  // next at the refresh: neither says where the refreshes are, and a start
+  // placed by them would be put between two.
+  {
+    const refreshMs = 16.6805;
+    const lock = new DisplayLock(() => {});
+    let now = 1000.37;
+    const frame = () =>
+      lock.frame({
+        now,
+        step: field,
+        rate: 1,
+        active: true,
+        avDifference: 0,
+      });
+    for (let index = 0; index < 300; index++, now += refreshMs) frame();
+    now -= refreshMs;
+    assert.ok(
+      Math.abs(lock.refreshAfter(now + 1) - (now + refreshMs)) < 0.01,
+      "the refresh after a frame on the grid",
+    );
+    now += 5907.8;
+    frame();
+    assert.ok(
+      Number.isNaN(lock.refreshAfter(now + 1)),
+      "no grid from the first frame after a hidden stretch",
+    );
+    now += 5.4;
+    frame();
+    assert.ok(
+      Number.isNaN(lock.refreshAfter(now + 1)),
+      "no grid from the frame a few milliseconds after it",
+    );
+    now += refreshMs;
+    frame();
+    assert.ok(
+      Math.abs(lock.refreshAfter(now + 1) - (now + refreshMs)) < 0.01,
+      "the grid of the frames after them",
+    );
+    console.log("a start waits for the grid after a page shows again");
+  }
   console.log("display lock tests passed");
 } finally {
   await unlink(output).catch(() => {});

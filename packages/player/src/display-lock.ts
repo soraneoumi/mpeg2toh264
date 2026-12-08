@@ -56,6 +56,13 @@ const PERIOD_FIRST = 30;
  * the display, and a measurement sorts the window's gaps.
  */
 const PERIOD_REMEASURE = 30;
+/**
+ * How far from the median gap, as a fraction of it, a gap between two frames
+ * may be to count as one refresh following another. Refreshes come within a
+ * millisecond of their period; what this leaves out is off by whole periods
+ * or by any part of one.
+ */
+const REGULAR_GAP = 1 / 16;
 /** How often a new speed goes to the worklet, at most, in ms. */
 const SEND_INTERVAL_MS = 250;
 /** The smallest change of speed worth sending. */
@@ -83,6 +90,8 @@ export class DisplayLock {
   /** The gaps between them, sorted for their median where measured. */
   readonly #gaps = new Float64Array(PERIOD_WINDOW - 1);
   #period = Number.NaN;
+  /** Whether the newest refresh time held follows the one before it by a period. */
+  #onGrid = false;
   #sinceMeasured = 0;
   #adjust = 1;
   #sentAt = Number.NEGATIVE_INFINITY;
@@ -112,11 +121,15 @@ export class DisplayLock {
 
   /**
    * The first refresh at or after `wall` on the grid of those seen, as an
-   * animation frame's time; NaN while the period is not known.
+   * animation frame's time. NaN while the grid is not known: before the
+   * period is, and after a frame that did not follow the one before it by a
+   * period -- the first a page is given as it shows again comes at once, at
+   * no refresh's time, and the grid it shows on is where the frames after it
+   * fall.
    */
   refreshAfter(wall: number): number {
     const period = this.#period;
-    if (Number.isNaN(period)) return Number.NaN;
+    if (Number.isNaN(period) || !this.#onGrid) return Number.NaN;
     const last = this.#time(this.#count - 1);
     return last + Math.max(0, Math.ceil((wall - last) / period)) * period;
   }
@@ -164,6 +177,10 @@ export class DisplayLock {
 
   /** Add a refresh time, and measure the period where it is due. */
   #record(now: number): void {
+    this.#onGrid =
+      this.#count > 0 &&
+      Math.abs(now - this.#time(this.#count - 1) - this.#period) <=
+        this.#period * REGULAR_GAP;
     if (this.#count < PERIOD_WINDOW) {
       this.#times[(this.#oldest + this.#count) % PERIOD_WINDOW] = now;
       this.#count++;
@@ -185,9 +202,15 @@ export class DisplayLock {
   }
 
   /**
-   * The span of the refreshes held over the refreshes it took. Refreshes the
-   * page missed leave gaps of whole periods, counted as the periods they
-   * were against the median gap.
+   * The mean gap between one refresh and the next: of the gaps held, those
+   * within `REGULAR_GAP` of the median one. The others are not two refreshes
+   * in a row. A page that was busy missed a refresh or more; and a hidden
+   * page is given frames from a timer instead (Firefox: after one, one, two,
+   * four, eight seconds and so on), at no refresh's time, as is the first
+   * frame after it shows again. Counted as the whole periods nearest to
+   * them, those gaps were each out by a part of one, which moved the period
+   * measured, and the sound's speed with it, by up to half a percent for the
+   * four seconds they stayed in the window after every return to the page.
    */
   #measure(): void {
     const count = this.#count - 1;
@@ -197,10 +220,16 @@ export class DisplayLock {
       gaps[index] = this.#time(index + 1) - this.#time(index);
     gaps.sort();
     const median = gaps[count >> 1]!;
-    let periods = 0;
-    for (let index = 0; index < count; index++)
-      periods += Math.max(1, Math.round(gaps[index]! / median));
-    this.#period = (this.#time(count) - this.#time(0)) / periods;
+    const reach = median * REGULAR_GAP;
+    let regular = 0;
+    let sum = 0;
+    for (let index = 0; index < count; index++) {
+      const gap = gaps[index]!;
+      if (Math.abs(gap - median) > reach) continue;
+      regular++;
+      sum += gap;
+    }
+    this.#period = sum / regular;
     this.#sinceMeasured = 0;
   }
 

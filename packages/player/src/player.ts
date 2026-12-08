@@ -878,13 +878,16 @@ export class Mpeg2TsPlayer extends EventTarget {
   /** Hold the media clock to the display, for the refresh at `now`. */
   #lockFrame(now: number): void {
     const takeover = this.#takeover!;
-    this.#lock!.frame({
-      now,
-      step: this.#gridStep,
-      rate: takeover.rate,
-      active: takeover.playing,
-      avDifference: this.#deinterlacer!.decodedVideo!.avDifference(),
-    });
+    // The frames a hidden page is given come from a timer, at no refresh's
+    // time, and no picture is shown for them: nothing to hold the sound to.
+    if (document.visibilityState !== "hidden")
+      this.#lock!.frame({
+        now,
+        step: this.#gridStep,
+        rate: takeover.rate,
+        active: takeover.playing,
+        avDifference: this.#deinterlacer!.decodedVideo!.avDifference(),
+      });
     this.#placeStart();
   }
 
