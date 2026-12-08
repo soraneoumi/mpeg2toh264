@@ -37,6 +37,9 @@ if (!input) {
 const data = await readFile(input);
 const wasm = await readFile("packages/player/wasm/mpeg2toh264_wasm_bg.wasm");
 
+/** Whether the input is served as a live stream is: a body of no stated length. */
+let live = false;
+
 /** A file server that honours `Range`. */
 globalThis.fetch = async (url, init = {}) => {
   if (String(url) === WASM_URL)
@@ -44,6 +47,7 @@ globalThis.fetch = async (url, init = {}) => {
       headers: { "content-type": "application/wasm" },
     });
   assert.equal(String(url), INPUT_URL);
+  if (live) return new Response(data);
   const range = new Headers(init.headers).get("range");
   const total = data.byteLength;
   let start = 0;
@@ -147,8 +151,10 @@ try {
   const sound = new MessageChannel();
   const soundSent = new Map();
   const soundEnded = new Set();
+  let cushions = 0;
   sound.port2.onmessage = ({ data }) => {
-    if (data.type === "pcm") {
+    if (data.type === "cushion") cushions++;
+    else if (data.type === "pcm") {
       assert.equal(data.channels[0].length, data.channels[1].length);
       const sent = soundSent.get(data.epoch) ?? [];
       sent.push({
@@ -464,7 +470,56 @@ try {
     `request at ${past.toFixed(3)} s, past the last picture: the stream ends`,
   );
   console.log(`${stale} pictures of older epochs handed back`);
+  assert.equal(cushions, 0, "a file's sound starts on what the worklet waits for");
   send({ type: "stop", id });
+
+  // A live input: the worklet is told to have the live start's worth of
+  // sound queued before it starts, ahead of any of the sound.
+  {
+    live = true;
+    const channel = new MessageChannel();
+    const received = [];
+    channel.port2.onmessage = ({ data }) => received.push(data);
+    send({
+      type: "load",
+      id: 2,
+      url: INPUT_URL,
+      wasmUrl: WASM_URL,
+      recoveryInterval: undefined,
+      openGopRecovery: undefined,
+      splitFieldSamples: undefined,
+      audioGainSteps: 0,
+      surroundAudioGainSteps: 0,
+      video: "decode",
+      serviceId: null,
+      sink: "main",
+      preferManagedMediaSource: false,
+      queueHighWaterMark: 1 << 30,
+      maxAheadSeconds: 5,
+      keepBehindSeconds: 1,
+    });
+    send({ type: "sound-port", id: 2, port: channel.port1, epoch: 1, at: 0 });
+    for (
+      let waited = 0;
+      !received.some((message) => message.type === "pcm");
+      waited += 5
+    ) {
+      assert.ok(waited < 20000, "no sound from the live input");
+      inbox.length = 0;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.deepEqual(
+      received[0],
+      { type: "cushion", seconds: 0.8 },
+      "the cushion comes before the sound",
+    );
+    assert.equal(
+      received.filter((message) => message.type === "cushion").length,
+      1,
+    );
+    send({ type: "stop", id: 2 });
+    console.log("a live input: the sound waits for 0.8 s queued");
+  }
   console.log("worker decode-mode tests passed");
 } finally {
   await unlink(output).catch(() => {});

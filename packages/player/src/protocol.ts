@@ -41,9 +41,11 @@ export const QUEUE_HIGH_WATER_FRAGMENTS = 2;
 export const DEFAULT_MAX_AHEAD_SECONDS = 8;
 
 /**
- * Seconds of media a live stream collects before playback begins. Network
- * delivery was seen to fall up to 0.4 s behind for a moment, and playback
- * stalls when the buffer runs out.
+ * Seconds of media a live stream collects before playback begins: in a sink
+ * before its first append, in decode mode in the sound's queue, where it is
+ * also what the sound waits for before it takes up again after running out.
+ * Network delivery was seen to fall up to 0.4 s behind for a moment, and
+ * playback stalls when the buffer runs out.
  */
 export const LIVE_START_SECONDS = 0.8;
 

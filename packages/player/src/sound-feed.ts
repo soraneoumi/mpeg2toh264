@@ -13,9 +13,18 @@
  * The worklet's `consumed` messages are the playhead here. They stop while it
  * is paused or starved, and so does the feed and, once enough is held, the
  * reading.
+ *
+ * A live input is played from a cushion (`holdStart`): the worklet is told
+ * how much to have queued before the sound starts or takes up again, which
+ * is less than it is sent ahead.
  */
 import { ReadyGate } from "./mse.js";
-import type { SoundConsumed, SoundEnd, SoundPcm } from "./sound/messages.js";
+import type {
+  SoundConsumed,
+  SoundCushion,
+  SoundEnd,
+  SoundPcm,
+} from "./sound/messages.js";
 
 /** How far past what the worklet has taken it is sent sound, in seconds. */
 const FEED_AHEAD_SECONDS = 1;
@@ -51,6 +60,8 @@ export class SoundFeed {
   #endSent = false;
   /** Where the worklet has taken the sound up to, or where the epoch starts. */
   #playhead = 0;
+  /** What the worklet is to have queued before a start, or 0 for its own rule. */
+  #cushion = 0;
   readonly #room = new ReadyGate();
 
   constructor(options: SoundFeedOptions) {
@@ -63,7 +74,23 @@ export class SoundFeed {
     this.#port = port;
     port.onmessage = (event: MessageEvent<SoundConsumed>) =>
       this.#consumed(event.data);
+    this.#sendCushion();
     this.#pump();
+  }
+
+  /**
+   * Have `seconds` of sound queued in the worklet before it starts, and
+   * before it takes up again after running out: for a live input, as a sink
+   * holds its start. The worklet hears of it before any sound sent after
+   * this call.
+   */
+  holdStart(seconds: number): void {
+    if (!(seconds < FEED_AHEAD_SECONDS))
+      throw new RangeError(
+        `a cushion of ${seconds} s is never queued: the worklet is sent ${FEED_AHEAD_SECONDS} s ahead`,
+      );
+    this.#cushion = seconds;
+    this.#sendCushion();
   }
 
   /** Resolves while there is room to convert more. */
@@ -138,6 +165,14 @@ export class SoundFeed {
     this.#port = null;
     this.#chunks = [];
     this.#room.abandon();
+  }
+
+  #sendCushion(): void {
+    if (this.#cushion === 0) return;
+    this.#port?.postMessage({
+      type: "cushion",
+      seconds: this.#cushion,
+    } satisfies SoundCushion);
   }
 
   #consumed(message: SoundConsumed): void {

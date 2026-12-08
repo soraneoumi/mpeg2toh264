@@ -41,8 +41,23 @@ export interface SoundEnd {
   epoch: number;
 }
 
+/**
+ * How much sound is queued before it starts and before it takes up again
+ * after running out, in seconds, Worker → processor on the PCM port, ahead
+ * of the PCM it is for. For an input that arrives as it is played: nothing
+ * makes up what a pause in its arrival took out of the queue, so sound that
+ * started on 0.2 s, or took up again on 0.1 s as it does by default, runs
+ * out again at every pause longer than that. It has to be less than the
+ * Worker keeps queued ahead (see `SoundFeed`), or the sound would never
+ * start.
+ */
+export interface SoundCushion {
+  type: "cushion";
+  seconds: number;
+}
+
 /** What the Worker sends on the PCM port. */
-export type SoundPcmMessage = SoundPcm | SoundEnd;
+export type SoundPcmMessage = SoundPcm | SoundEnd | SoundCushion;
 
 /**
  * Processor → Worker on the PCM port: the media time up to which PCM has

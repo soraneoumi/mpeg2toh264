@@ -404,6 +404,54 @@ const check = (name, ok, detail = "") =>
   check("silence after ended", quiet);
 }
 
+// A cushion, for an input that arrives as it is played: the sound starts,
+// and takes up again after running out, once that much is queued and not on
+// the 0.2 s and 0.1 s it otherwise waits for.
+{
+  const rig = new Rig();
+  rig.send({ type: "cushion", seconds: 0.8 });
+  rig.control({ type: "epoch", epoch: 1, at: 0 });
+  rig.control({ type: "play", at: 0 });
+  let end = rig.feed(1, 0, 0.5);
+  rig.runSeconds(0.3);
+  check(
+    "cushion: 0.5 s queued does not start",
+    !rig.reports.some((r) => r.state === "playing"),
+  );
+  end = rig.feed(1, end, 0.4);
+  rig.runSeconds(0.1);
+  check(
+    "cushion: starts once 0.8 s are queued",
+    rig.reports.at(-1).state === "playing",
+  );
+  rig.runSeconds(1.2);
+  check("cushion: runs out", rig.reports.at(-1).state === "starved");
+  end = rig.feed(1, end, 0.5);
+  rig.runSeconds(0.3);
+  check(
+    "cushion: 0.5 s queued does not take up again",
+    rig.reports.at(-1).state === "starved",
+  );
+  end = rig.feed(1, end, 0.4);
+  rig.runSeconds(0.1);
+  check(
+    "cushion: takes up again once 0.8 s are queued",
+    rig.reports.at(-1).state === "playing",
+  );
+  // The end of the input starts what is queued, however little.
+  const short = new Rig();
+  short.send({ type: "cushion", seconds: 0.8 });
+  short.control({ type: "epoch", epoch: 1, at: 0 });
+  short.control({ type: "play", at: 0 });
+  short.feed(1, 0, 0.3);
+  short.send({ type: "end", epoch: 1 });
+  short.runSeconds(0.1);
+  check(
+    "cushion: the end of the input starts what is queued",
+    short.reports.some((r) => r.state === "playing"),
+  );
+}
+
 // Starving and resuming; pausing and resuming.
 for (const how of ["starve", "pause"]) {
   const rig = new Rig();

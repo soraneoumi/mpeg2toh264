@@ -9,7 +9,8 @@
  * epochs, like a media element's. While playing, running out of PCM fades
  * out and gives `starved` with the media time standing where the sound
  * stopped, until 100 ms are queued again. `pause` fades out to `paused`. When
- * the input ended and everything queued was played, `ended`.
+ * the input ended and everything queued was played, `ended`. A `cushion`
+ * from the Worker makes both waits at least as long as it says.
  *
  * Fades are one quantum (128 frames, 2.7 ms at 48 kHz) long and sit inside
  * the quantum they belong to: the quantum that fades in is the first one
@@ -35,6 +36,8 @@ import {
   SOUND_PROCESSOR,
   type SoundConsumed,
   type SoundControl,
+  type SoundEnd,
+  type SoundPcm,
   type SoundPcmMessage,
   type SoundPosition,
   type SoundState,
@@ -79,8 +82,10 @@ class SoundProcessor extends AudioWorkletProcessor {
   #epoch = -1;
   #pendingEpoch: { epoch: number; at: number } | null = null;
   /** PCM port messages for an epoch the page has not announced yet. */
-  #held: SoundPcmMessage[] = [];
+  #held: Array<SoundPcm | SoundEnd> = [];
 
+  /** The least queued before a start or a resume, from `cushion`. */
+  #cushion = 0;
   #state: SoundState = "buffering";
   #wantPlay = false;
   /** The context frame a start waits for, from `play`. */
@@ -164,6 +169,12 @@ class SoundProcessor extends AudioWorkletProcessor {
   }
 
   #pcmMessage(message: SoundPcmMessage): void {
+    if (message.type === "cushion") {
+      if (!(message.seconds >= 0 && Number.isFinite(message.seconds)))
+        throw new RangeError(`cushion ${message.seconds}`);
+      this.#cushion = message.seconds;
+      return;
+    }
     if (message.epoch < this.#epoch) return;
     if (message.epoch > this.#epoch) {
       this.#held.push(message);
@@ -173,7 +184,7 @@ class SoundProcessor extends AudioWorkletProcessor {
     this.#accept(message);
   }
 
-  #accept(message: SoundPcmMessage): void {
+  #accept(message: SoundPcm | SoundEnd): void {
     if (message.type === "end") {
       this.#queue.end();
       return;
@@ -253,7 +264,7 @@ class SoundProcessor extends AudioWorkletProcessor {
     switch (this.#state) {
       case "buffering":
         if (
-          (queued >= BUFFER_SECONDS || drains) &&
+          (queued >= Math.max(BUFFER_SECONDS, this.#cushion) || drains) &&
           this.#producible(2 * count, step)
         ) {
           if (this.#wantPlay && due) envelope = Envelope.FadeIn;
@@ -278,7 +289,7 @@ class SoundProcessor extends AudioWorkletProcessor {
         if (!this.#wantPlay) this.#state = "paused";
         else if (!due) break;
         else if (
-          (queued >= RESUME_SECONDS || drains) &&
+          (queued >= Math.max(RESUME_SECONDS, this.#cushion) || drains) &&
           this.#producible(2 * count, step)
         )
           envelope = Envelope.FadeIn;

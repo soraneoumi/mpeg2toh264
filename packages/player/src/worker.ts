@@ -818,7 +818,8 @@ class Playback {
         // without waiting for its whole group of pictures.
         this.#totalBytes === null,
       );
-      if (this.#totalBytes === null) this.#sink?.holdStart(LIVE_START_SECONDS);
+      if (this.#totalBytes === null)
+        (this.#sink ?? this.#sound!).holdStart(LIVE_START_SECONDS);
       // A PID the program map has yet to name is remembered until it does, so
       // this can go in before a byte has been read.
       if (this.#audioPid !== null) converter.selectAudio(this.#audioPid);
