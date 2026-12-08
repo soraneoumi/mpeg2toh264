@@ -4648,7 +4648,14 @@ ${s} dropped:${this.#yt}`;
     }
     t && (this.#_ = 0, this.#nt = 0, this.#q());
   };
-  /** The element ran out of data. Its readings stop moving until it has more. */
+  /**
+   * The element ran out of data. Its readings go on for what of it is still
+   * to be heard -- a player that answers for the element reports the position
+   * heard, which is behind what it had rendered when it ran out by the output
+   * latency -- and then stand until it has more. Held, the clock follows the
+   * readings through both: it runs while they move at playing pace and stops
+   * where they stand.
+   */
   #ps = () => {
     this.#E && (this.#j.hold(), this.#Pe("waiting"));
   };

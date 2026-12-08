@@ -52,7 +52,12 @@ export declare class MediaTakeover {
     /** Whether the sound is playing and playback is wanted. */
     get playing(): boolean;
     get readyState(): Ready;
-    /** The position the element reports. */
+    /**
+     * The position the element reports. Only a seek takes it back, as a media
+     * element's: the sound's clock is followed forward, and where it tells
+     * nothing -- before a start is heard, or with its mapping to real time
+     * lost -- or something earlier, the position stands where it was.
+     */
     get currentTime(): number;
     install(): void;
     /** Give the element its own media interface back, with the volume and speed it has now. */
@@ -72,14 +77,12 @@ export declare class MediaTakeover {
     setReadyState(state: Ready): void;
     /** A seek's media is in place: `seeked`. */
     seeked(): void;
-    /** The sound started playing at media time `media`. */
+    /** The sound started playing at media time `media`, or took up again there. */
     soundStarted(media: number): void;
     /**
      * The sound stopped at media time `media`: run out (`waiting` follows from
      * the readyState the caller sets), paused, or at the end of the media.
      */
-    soundStopped(media: number, ended: boolean): void;
-    /** Where the media begins, for a load whose first media is later than zero. */
-    place(time: number): void;
+    soundStopped(media: number, why: "starved" | "paused" | "ended"): void;
 }
 //# sourceMappingURL=media-takeover.d.ts.map

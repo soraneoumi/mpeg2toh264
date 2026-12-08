@@ -66,7 +66,7 @@ class H {
   /** A codec to move the `SourceBuffer` to before the next append. */
   #n = null;
   #a = [];
-  #m = 0;
+  #g = 0;
   #d = null;
   #u = !1;
   /**
@@ -80,23 +80,23 @@ class H {
    */
   #o = !0;
   /** The last thing said about there being no room, so it is said once. */
-  #l = !1;
-  /** Whether everything buffered is waiting to be thrown away; see `reset`. */
   #c = !1;
+  /** Whether everything buffered is waiting to be thrown away; see `reset`. */
+  #p = !1;
   /** Which stretch of timeline is being filled. Bumped by every `reset`. */
-  #g = 0;
+  #l = 0;
   /** A duration to put on the MediaSource as soon as it will take one. */
-  #k = null;
+  #v = null;
   /** Media times a decoder can start from, in order; see #evict. */
-  #E = [];
+  #S = [];
   /** Whether the playhead has been put where the media starts; see #startAtMedia. */
-  #v = !1;
+  #k = !1;
   /** Seconds of media to collect before the first append; see `holdStart`. */
   #i = 0;
   #b = 0;
-  #S = !1;
-  #N = !1;
-  #p = new V();
+  #E = !1;
+  #M = !1;
+  #m = new V();
   #D = [];
   constructor(t) {
     this.#s = t;
@@ -104,8 +104,8 @@ class H {
     if (!e) throw new Error("this browser has no Media Source Extensions");
     this.#e = e, this.mediaSource = new e(), this.managed = e === p, this.managed && (this.mediaSource.addEventListener(
       "startstreaming",
-      this.#h
-    ), this.mediaSource.addEventListener("endstreaming", this.#y)), this.#r = new Promise((s) => {
+      this.#y
+    ), this.mediaSource.addEventListener("endstreaming", this.#h)), this.#r = new Promise((s) => {
       this.mediaSource.addEventListener(
         "sourceopen",
         () => {
@@ -116,7 +116,7 @@ class H {
     });
   }
   ready() {
-    return this.#p.wait();
+    return this.#m.wait();
   }
   /**
    * Open the stream, or -- for the initialization segment a seek brings with
@@ -125,18 +125,18 @@ class H {
   async open(t, e) {
     if (!this.#e.isTypeSupported(t))
       throw new Error(`unsupported codec: ${t}`);
-    if (await this.#r, !this.#S) {
+    if (await this.#r, !this.#E) {
       if (this.#t)
         t !== this.#f && (this.#n = t);
       else {
         const s = this.mediaSource.addSourceBuffer(t);
-        s.mode = "segments", s.addEventListener("updateend", this.#A), s.addEventListener("error", this.#L), this.#t = s, this.#f = t;
+        s.mode = "segments", s.addEventListener("updateend", this.#I), s.addEventListener("error", this.#L), this.#t = s, this.#f = t;
       }
-      this.#I({ data: e, init: !0 }), this.#P();
+      this.#T({ data: e, init: !0 }), this.#P();
     }
   }
   push(t, e, s) {
-    this.#S || (s && this.#E.push(e), this.#I({ data: t, init: !1, start: e }));
+    this.#E || (s && this.#S.push(e), this.#T({ data: t, init: !1, start: e }));
   }
   /**
    * Keep the first media fragments queued until they span this many seconds,
@@ -147,13 +147,13 @@ class H {
    * margin playback will ever have. Has no effect once media has been appended.
    */
   holdStart(t) {
-    this.#v || (this.#i = t);
+    this.#k || (this.#i = t);
   }
   /** Whether the first media is still being collected. Ends the hold when not. */
-  #M() {
+  #w() {
     if (this.#i === 0) return !1;
     const t = this.#a.filter((s) => !s.init);
-    return (t.length > 0 ? t[t.length - 1].start - t[0].start : 0) < this.#i && !this.#N ? !0 : (this.#i = 0, !1);
+    return (t.length > 0 ? t[t.length - 1].start - t[0].start : 0) < this.#i && !this.#M ? !0 : (this.#i = 0, !1);
   }
   /**
    * How long the whole presentation is.
@@ -163,7 +163,7 @@ class H {
    * of what has been converted so far.
    */
   setDuration(t) {
-    this.#k = t, this.#P();
+    this.#v = t, this.#P();
   }
   /**
    * Throw away everything buffered and everything queued.
@@ -174,41 +174,41 @@ class H {
    * bytes that are no longer there.
    */
   reset() {
-    this.#S || (this.#g++, this.#a = [], this.#m = 0, this.#E = [], this.#v = !1, this.#N = !1, this.#u = !1, this.#O(), this.#t && (this.#c = !0), this.#x(!0), this.#R(), this.#w());
+    this.#E || (this.#l++, this.#a = [], this.#g = 0, this.#S = [], this.#k = !1, this.#M = !1, this.#u = !1, this.#O(), this.#t && (this.#p = !0), this.#x(!0), this.#R(), this.#N());
   }
   async finish() {
-    if (this.#N = !0, this.#S || !this.#t) return;
-    const t = this.#g;
+    if (this.#M = !0, this.#E || !this.#t) return;
+    const t = this.#l;
     await new Promise((e) => {
-      this.#D.push(e), this.#w();
-    }), !(this.#S || this.#g !== t) && this.mediaSource.readyState === "open" && this.mediaSource.endOfStream();
+      this.#D.push(e), this.#N();
+    }), !(this.#E || this.#l !== t) && this.mediaSource.readyState === "open" && this.mediaSource.endOfStream();
   }
   close() {
-    this.#S || (this.#S = !0, this.managed && (this.mediaSource.removeEventListener(
+    this.#E || (this.#E = !0, this.managed && (this.mediaSource.removeEventListener(
       "startstreaming",
-      this.#h
+      this.#y
     ), this.mediaSource.removeEventListener(
       "endstreaming",
-      this.#y
-    )), this.#t?.removeEventListener("updateend", this.#A), this.#t?.removeEventListener("error", this.#L), this.#t = null, this.#a = [], this.#m = 0, this.#E = [], this.#p.abandon(), this.#x(!0));
+      this.#h
+    )), this.#t?.removeEventListener("updateend", this.#I), this.#t?.removeEventListener("error", this.#L), this.#t = null, this.#a = [], this.#g = 0, this.#S = [], this.#m.abandon(), this.#x(!0));
   }
   /** Tell the sink where playback has got to, so it can evict what is behind. */
   setCurrentTime(t) {
-    this.#b = t, this.#H(), this.#R(), this.#w();
+    this.#b = t, this.#H(), this.#R(), this.#N();
   }
-  #I(t) {
-    this.#a.push(t), this.#m += t.data.byteLength, this.#R(), this.#w();
+  #T(t) {
+    this.#a.push(t), this.#g += t.data.byteLength, this.#R(), this.#N();
   }
-  #w() {
+  #N() {
     const t = this.#t;
-    if (this.#S || !t || t.updating || this.#d)
+    if (this.#E || !t || t.updating || this.#d)
       return;
-    if (this.#c) {
+    if (this.#p) {
       this.#d = { type: "clear" };
       try {
         t.remove(0, Number.POSITIVE_INFINITY);
       } catch (s) {
-        this.#d = null, this.#c = !1, this.#F(s);
+        this.#d = null, this.#p = !1, this.#F(s);
       }
       return;
     }
@@ -218,7 +218,7 @@ class H {
       this.#x(!1);
       return;
     }
-    if (!(!e.init && this.#M())) {
+    if (!(!e.init && this.#w())) {
       if (this.#n !== null) {
         const s = this.#n;
         this.#n = null;
@@ -229,7 +229,7 @@ class H {
           return;
         }
       }
-      this.#d = { type: "append", pending: e, epoch: this.#g };
+      this.#d = { type: "append", pending: e, epoch: this.#l };
       try {
         t.appendBuffer(e.data);
       } catch (s) {
@@ -237,21 +237,21 @@ class H {
       }
     }
   }
-  #A = () => {
+  #I = () => {
     const t = this.#d;
     if (t?.type === "append") {
-      if (t.epoch === this.#g && this.#a[0] === t.pending) {
+      if (t.epoch === this.#l && this.#a[0] === t.pending) {
         const e = this.#a.shift();
-        this.#m -= e.data.byteLength, e.init || this.#V(e.start);
+        this.#g -= e.data.byteLength, e.init || this.#V(e.start);
       }
-    } else t?.type === "remove" ? (this.#u = !1, this.#O()) : t?.type === "clear" && (this.#c = !1);
-    this.#d = null, this.#P(), this.#H(), this.#R(), this.#w();
+    } else t?.type === "remove" ? (this.#u = !1, this.#O()) : t?.type === "clear" && (this.#p = !1);
+    this.#d = null, this.#P(), this.#H(), this.#R(), this.#N();
   };
   /**
    * The managed source asking for data again, which is the only thing that
    * reopens the door `endstreaming` closed.
    */
-  #h = () => {
+  #y = () => {
     this.#o = !0, this.#R(), this.#O();
   };
   /**
@@ -262,7 +262,7 @@ class H {
    * is taken until it asks. This is the whole point of the managed source: it
    * knows what the radio and the battery are doing and the page does not.
    */
-  #y = () => {
+  #h = () => {
     this.#o = !1, this.#R(), this.#O();
   };
   #L = () => {
@@ -287,7 +287,7 @@ class H {
    */
   #V(t) {
     const e = this.#t?.buffered;
-    this.#v || !e || e.length === 0 || (this.#v = !0, this.#s.onMark?.("appended"), this.#s.seek(Math.max(e.start(0), t)));
+    this.#k || !e || e.length === 0 || (this.#k = !0, this.#s.onMark?.("appended"), this.#s.seek(Math.max(e.start(0), t)));
   }
   /**
    * Put the length of the file on the MediaSource, once it will take one.
@@ -298,10 +298,10 @@ class H {
    * so what is buffered wins: it is the file speaking for itself.
    */
   #P() {
-    const t = this.#k;
-    if (t === null || this.#S || this.mediaSource.readyState !== "open" || this.#d || this.#t?.updating) return;
+    const t = this.#v;
+    if (t === null || this.#E || this.mediaSource.readyState !== "open" || this.#d || this.#t?.updating) return;
     const e = this.#t?.buffered, s = e && e.length > 0 ? e.end(e.length - 1) : 0;
-    this.#k = null;
+    this.#v = null;
     try {
       this.mediaSource.duration = Math.max(t, s);
     } catch (i) {
@@ -319,17 +319,17 @@ class H {
    */
   #H() {
     const t = this.#t;
-    if (!this.#u || !t || t.updating || this.#d || this.#c || t.buffered.length === 0) return;
+    if (!this.#u || !t || t.updating || this.#d || this.#p || t.buffered.length === 0) return;
     const e = this.#b - this.#s.keepBehindSeconds;
     let s = 0;
-    for (const r of this.#E) {
+    for (const r of this.#S) {
       if (r > e) break;
       s = r;
     }
     const i = s - 1e-3;
     if (!(i <= 0)) {
-      for (; this.#E.length > 0 && this.#E[0] < s; )
-        this.#E.shift();
+      for (; this.#S.length > 0 && this.#S[0] < s; )
+        this.#S.shift();
       this.#d = { type: "remove" }, t.remove(0, i);
     }
   }
@@ -339,9 +339,9 @@ class H {
     return !t || t.length === 0 ? 0 : t.end(t.length - 1) - this.#b;
   }
   #R() {
-    const t = !this.#u && this.#o && this.#C() < this.#s.maxAheadSeconds && this.#m < this.#s.queueHighWaterMark && // The fragment limit would stop the input before a start hold fills.
+    const t = !this.#u && this.#o && this.#C() < this.#s.maxAheadSeconds && this.#g < this.#s.queueHighWaterMark && // The fragment limit would stop the input before a start hold fills.
     (this.#i > 0 || this.#a.length < 2);
-    this.#p.set(t) && this.#s.onReadyChange?.(t);
+    this.#m.set(t) && this.#s.onReadyChange?.(t);
   }
   /**
    * Say whether conversion is waiting on the buffer, whichever of the two
@@ -350,11 +350,11 @@ class H {
    */
   #O() {
     const t = this.#u || !this.#o;
-    t !== this.#l && (this.#l = t, this.#s.onBlocked?.(t));
+    t !== this.#c && (this.#c = t, this.#s.onBlocked?.(t));
   }
   /** Wake `finish`, either because everything is appended or because we gave up. */
   #x(t) {
-    if (!t && (!this.#N || this.#a.length > 0 || this.#d))
+    if (!t && (!this.#M || this.#a.length > 0 || this.#d))
       return;
     const e = this.#D;
     this.#D = [];
@@ -366,7 +366,7 @@ class H {
     );
   }
 }
-const B = "" + new URL("assets/worker-B7jJbN7o.js", import.meta.url).href, F = 5e-3, v = 5, W = 1 / (4 * v * v), S = 1e-3, k = 2e-3, b = F + k + S, c = 240, G = 30, q = 30, M = 1 / 16, j = 250, z = 2e-6;
+const B = "" + new URL("assets/worker-CO4tfhli.js", import.meta.url).href, F = 5e-3, v = 5, W = 1 / (4 * v * v), S = 1e-3, k = 2e-3, b = F + k + S, c = 240, G = 30, q = 30, M = 1 / 16, j = 250, z = 2e-6;
 class K {
   #e;
   /** Recent refresh times, a ring from `#oldest`, to average the period over. */
@@ -378,7 +378,7 @@ class K {
   #n = Number.NaN;
   /** Whether the newest refresh time held follows the one before it by a period. */
   #a = !1;
-  #m = 0;
+  #g = 0;
   #d = 1;
   #u = Number.NEGATIVE_INFINITY;
   /** How much faster than asked the sound plays at adjust 1, as learnt from the lead. */
@@ -410,16 +410,16 @@ class K {
   refreshAfter(t) {
     const e = this.#n;
     if (Number.isNaN(e) || !this.#a) return Number.NaN;
-    const s = this.#c(this.#t - 1);
+    const s = this.#p(this.#t - 1);
     return s + Math.max(0, Math.ceil((t - s) / e)) * e;
   }
   /** Take one animation frame. */
   frame(t) {
     const { now: e, rate: s, step: i } = t;
-    this.#l(e);
+    this.#c(e);
     const r = this.#n;
     if (i === null || Number.isNaN(r)) {
-      this.#k(e, 1);
+      this.#v(e, 1);
       return;
     }
     if (!t.active) return;
@@ -436,14 +436,14 @@ class K {
       1 + b,
       Math.max(1 - b, o * (1 - l - this.#o))
     );
-    this.#k(e, U);
+    this.#v(e, U);
   }
   /** Add a refresh time, and measure the period where it is due. */
-  #l(t) {
-    this.#a = this.#t > 0 && Math.abs(t - this.#c(this.#t - 1) - this.#n) <= this.#n * M, this.#t < c ? (this.#s[(this.#r + this.#t) % c] = t, this.#t++) : (this.#s[this.#r] = t, this.#r = (this.#r + 1) % c), this.#m++, this.#t >= G && (Number.isNaN(this.#n) || this.#m >= q) && this.#g();
+  #c(t) {
+    this.#a = this.#t > 0 && Math.abs(t - this.#p(this.#t - 1) - this.#n) <= this.#n * M, this.#t < c ? (this.#s[(this.#r + this.#t) % c] = t, this.#t++) : (this.#s[this.#r] = t, this.#r = (this.#r + 1) % c), this.#g++, this.#t >= G && (Number.isNaN(this.#n) || this.#g >= q) && this.#l();
   }
   /** The `index`th refresh time held, oldest first. */
-  #c(t) {
+  #p(t) {
     return this.#s[(this.#r + t) % c];
   }
   /**
@@ -457,10 +457,10 @@ class K {
    * measured, and the sound's speed with it, by up to half a percent for the
    * four seconds they stayed in the window after every return to the page.
    */
-  #g() {
+  #l() {
     const t = this.#t - 1, e = t === this.#f.length ? this.#f : this.#f.subarray(0, t);
     for (let n = 0; n < t; n++)
-      e[n] = this.#c(n + 1) - this.#c(n);
+      e[n] = this.#p(n + 1) - this.#p(n);
     e.sort();
     const s = e[t >> 1], i = s * M;
     let r = 0, a = 0;
@@ -468,9 +468,9 @@ class K {
       const o = e[n];
       Math.abs(o - s) > i || (r++, a += o);
     }
-    this.#n = a / r, this.#m = 0;
+    this.#n = a / r, this.#g = 0;
   }
-  #k(t, e) {
+  #v(t, e) {
     Math.abs(e - this.#d) < z || e !== 1 && t - this.#u < j || (this.#d = e, this.#u = t, this.#e(e));
   }
 }
@@ -524,46 +524,62 @@ class Q {
   #f = !1;
   #n = !1;
   #a = 0;
-  #m = !1;
+  #g = !1;
   #d = !1;
   /** A readyState asked for before the duration was known; see `setReadyState`. */
   #u = null;
-  /** The position while the sound is not running. */
+  /**
+   * The position: where a seek, a start or a stop put it, and from there on
+   * the latest media time heard while the sound's clock is followed.
+   */
   #o = 0;
-  /** Whether the sound is playing, so that the position is the one heard. */
-  #l = !1;
-  #c = Number.NaN;
-  #g = null;
-  #k = null;
-  #E;
-  #v;
+  /** Whether the sound is playing, as its processor last said. */
+  #c = !1;
+  /**
+   * Whether the position follows what is heard: from the sound starting to
+   * a pause, a seek or the end. Running out does not end it. What was
+   * rendered before the sound ran out is still on its way to the speaker
+   * for the output latency, the clock tells it up to where the sound
+   * stopped and stands there, and goes on from there when the sound does.
+   */
+  #p = !1;
+  #l = Number.NaN;
+  #v = null;
+  #S = null;
+  #k;
   #i;
-  #b = null;
+  #b;
+  #E = null;
   constructor(t, e) {
-    this.#e = t, this.#s = e, this.#E = t.playbackRate, this.#v = t.volume, this.#i = t.muted;
+    this.#e = t, this.#s = e, this.#k = t.playbackRate, this.#i = t.volume, this.#b = t.muted;
   }
   /** The gain the sound should have now. */
   get gain() {
-    return this.#i ? 0 : this.#v;
+    return this.#b ? 0 : this.#i;
   }
   get rate() {
-    return this.#E;
+    return this.#k;
   }
   get paused() {
     return this.#t;
   }
   /** Whether the sound is playing and playback is wanted. */
   get playing() {
-    return this.#l && !this.#t;
+    return this.#c && !this.#t;
   }
   get readyState() {
     return this.#a;
   }
-  /** The position the element reports. */
+  /**
+   * The position the element reports. Only a seek takes it back, as a media
+   * element's: the sound's clock is followed forward, and where it tells
+   * nothing -- before a start is heard, or with its mapping to real time
+   * lost -- or something earlier, the position stands where it was.
+   */
   get currentTime() {
-    if (this.#l) {
+    if (this.#p) {
       const t = this.#s.heard();
-      if (!Number.isNaN(t)) return t;
+      t > this.#o && (this.#o = t);
     }
     return this.#o;
   }
@@ -573,39 +589,39 @@ class Q {
     const t = this.#e, e = (s, i) => Object.defineProperty(t, s, { configurable: !0, ...i });
     e("currentTime", {
       get: () => this.currentTime,
-      set: (s) => this.#S(s)
-    }), e("paused", { get: () => this.#t }), e("play", { value: () => this.#N(), writable: !0 }), e("pause", { value: () => this.#p(), writable: !0 }), e("playbackRate", {
-      get: () => this.#E,
-      set: (s) => this.#D(s)
+      set: (s) => this.#M(s)
+    }), e("paused", { get: () => this.#t }), e("play", { value: () => this.#m(), writable: !0 }), e("pause", { value: () => this.#D(), writable: !0 }), e("playbackRate", {
+      get: () => this.#k,
+      set: (s) => this.#w(s)
     }), e("volume", {
-      get: () => this.#v,
-      set: (s) => this.#M(s, this.#i)
-    }), e("muted", {
       get: () => this.#i,
-      set: (s) => this.#M(this.#v, !!s)
-    }), e("duration", { get: () => this.#c }), e("buffered", { get: () => new g(this.#g) }), e("seekable", { get: () => new g(this.#I()) }), e("played", {
+      set: (s) => this.#T(s, this.#b)
+    }), e("muted", {
+      get: () => this.#b,
+      set: (s) => this.#T(this.#i, !!s)
+    }), e("duration", { get: () => this.#l }), e("buffered", { get: () => new g(this.#v) }), e("seekable", { get: () => new g(this.#N()) }), e("played", {
       get: () => new g(
-        this.#k === null ? null : { start: this.#k, end: this.currentTime }
+        this.#S === null ? null : { start: this.#S, end: this.currentTime }
       )
     }), e("readyState", { get: () => this.#a }), e("seeking", { get: () => this.#f }), e("ended", { get: () => this.#n }), e("error", { get: () => null });
   }
   /** Give the element its own media interface back, with the volume and speed it has now. */
   uninstall() {
     if (!this.#r) return;
-    this.#r = !1, this.#A();
+    this.#r = !1, this.#y();
     const t = this.#e;
     for (const e of X) delete t[e];
-    this.#e.playbackRate = this.#E, this.#e.volume = this.#v, this.#e.muted = this.#i;
+    this.#e.playbackRate = this.#k, this.#e.volume = this.#i, this.#e.muted = this.#b;
   }
   /** How long the media is; Infinity for a live input, NaN before it is known. */
   setDuration(t) {
-    if (Object.is(t, this.#c)) return;
-    this.#c = t, this.#h("durationchange");
+    if (Object.is(t, this.#l)) return;
+    this.#l = t, this.#h("durationchange");
     const e = this.#u;
     this.#u = null, e !== null && this.setReadyState(e);
   }
   setBuffered(t) {
-    this.#g = t, this.#h("progress");
+    this.#v = t, this.#h("progress");
   }
   /**
    * Move readyState, with the events a media element fires on the way up,
@@ -614,7 +630,7 @@ class Q {
    * after every fall, as after a seek.
    */
   setReadyState(t) {
-    if (t >= 1 && Number.isNaN(this.#c)) {
+    if (t >= 1 && Number.isNaN(this.#l)) {
       this.#u = t;
       return;
     }
@@ -625,72 +641,68 @@ class Q {
         t < 3 && e >= 3 && !this.#t && this.#h("waiting");
         return;
       }
-      !this.#m && t >= 1 && (this.#m = !0, this.#h("loadedmetadata")), !this.#d && t >= 2 && (this.#d = !0, this.#h("loadeddata")), e < 3 && t >= 3 && this.#h("canplay"), e < 4 && t >= 4 && this.#h("canplaythrough");
+      !this.#g && t >= 1 && (this.#g = !0, this.#h("loadedmetadata")), !this.#d && t >= 2 && (this.#d = !0, this.#h("loadeddata")), e < 3 && t >= 3 && this.#h("canplay"), e < 4 && t >= 4 && this.#h("canplaythrough");
     }
   }
   /** A seek's media is in place: `seeked`. */
   seeked() {
     this.#f && (this.#f = !1, this.#h("timeupdate"), this.#h("seeked"));
   }
-  /** The sound started playing at media time `media`. */
+  /** The sound started playing at media time `media`, or took up again there. */
   soundStarted(t) {
-    this.#l || (this.#o = t, this.#l = !0, this.#k ??= t, !this.#t && (this.#h("playing"), this.#w()));
+    this.#c || (this.#c = !0, this.#p || (this.#p = !0, this.#o = t), this.#S ??= t, !this.#t && (this.#h("playing"), this.#I()));
   }
   /**
    * The sound stopped at media time `media`: run out (`waiting` follows from
    * the readyState the caller sets), paused, or at the end of the media.
    */
   soundStopped(t, e) {
-    this.#o = t, this.#l = !1, this.#A(), !(!e || this.#n) && (this.#n = !0, this.#h("timeupdate"), this.#t || (this.#t = !0, this.#h("pause")), this.#h("ended"));
+    this.#c = !1, this.#y(), e !== "starved" && (this.#p = !1, this.#o = t, !(e !== "ended" || this.#n) && (this.#n = !0, this.#h("timeupdate"), this.#t || (this.#t = !0, this.#h("pause")), this.#h("ended")));
   }
-  /** Where the media begins, for a load whose first media is later than zero. */
-  place(t) {
-    this.#l || t <= this.#o || (this.#o = t, this.#h("timeupdate"));
-  }
-  #S(t) {
+  #M(t) {
     if (!Number.isFinite(t))
       throw new TypeError(`currentTime cannot be ${t}`);
     let e = Math.max(0, t);
-    Number.isFinite(this.#c) && (e = Math.min(e, this.#c)), this.#l = !1, this.#A(), this.#n = !1, this.#f = !0, this.#o = e, this.#h("seeking"), this.#h("timeupdate"), this.#s.seek(e);
+    Number.isFinite(this.#l) && (e = Math.min(e, this.#l)), this.#c = !1, this.#p = !1, this.#y(), this.#n = !1, this.#f = !0, this.#o = e, this.#h("seeking"), this.#h("timeupdate"), this.#s.seek(e);
   }
-  async #N() {
-    if (this.#n && this.#S(0), this.#t && (this.#t = !1, this.#h("play"), this.#a < 3 && this.#h("waiting")), !await this.#s.resume())
+  async #m() {
+    if (this.#n && this.#M(0), this.#t && (this.#t = !1, this.#h("play"), this.#a < 3 && this.#h("waiting")), !await this.#s.resume())
       throw this.#t || (this.#t = !0, this.#h("pause")), new DOMException(
         "the browser does not let sound start without the viewer's gesture",
         "NotAllowedError"
       );
-    this.#t || (this.#s.play(), this.#l && (this.#h("playing"), this.#w()));
+    this.#t || (this.#s.play(), this.#c && (this.#h("playing"), this.#I()));
   }
-  #p() {
-    this.#t || (this.#o = this.currentTime, this.#l = !1, this.#t = !0, this.#A(), this.#s.pause(), this.#h("timeupdate"), this.#h("pause"));
+  #D() {
+    this.#t || (this.#o = this.currentTime, this.#c = !1, this.#p = !1, this.#t = !0, this.#y(), this.#s.pause(), this.#h("timeupdate"), this.#h("pause"));
   }
-  #D(t) {
+  #w(t) {
     if (!(t >= w && t <= N))
       throw new DOMException(
         `playbackRate ${t} is outside ${w} to ${N}`,
         "NotSupportedError"
       );
-    t !== this.#E && (this.#E = t, this.#s.rate(t), this.#h("ratechange"));
+    t !== this.#k && (this.#k = t, this.#s.rate(t), this.#h("ratechange"));
   }
-  #M(t, e) {
+  #T(t, e) {
     if (!(t >= 0 && t <= 1))
       throw new DOMException(
         `volume ${t} is outside 0 to 1`,
         "IndexSizeError"
       );
-    t === this.#v && e === this.#i || (this.#v = t, this.#i = e, this.#s.volume(this.gain), this.#h("volumechange"));
+    t === this.#i && e === this.#b || (this.#i = t, this.#b = e, this.#s.volume(this.gain), this.#h("volumechange"));
+  }
+  #N() {
+    return Number.isFinite(this.#l) ? { start: 0, end: this.#l } : this.#v;
   }
   #I() {
-    return Number.isFinite(this.#c) ? { start: 0, end: this.#c } : this.#g;
-  }
-  #w() {
-    this.#b === null && (this.#b = setInterval(
+    this.#E === null && (this.#E = setInterval(
       () => this.#h("timeupdate"),
       $
     ));
   }
-  #A() {
-    this.#b !== null && (clearInterval(this.#b), this.#b = null);
+  #y() {
+    this.#E !== null && (clearInterval(this.#E), this.#E = null);
   }
   /** Fire `type` on the element once the code that caused it has run, as a media element does. */
   #h(t) {
@@ -735,7 +747,7 @@ class Y {
     );
   };
 }
-const J = "" + new URL("assets/processor-9SraeEvc.js", import.meta.url).href, Z = 33, A = 4, T = 0.05, R = 2e-6, _ = 5e-4, tt = 4, et = 20, st = 60, it = 200, rt = 32;
+const J = "" + new URL("assets/processor-oAGv7cof.js", import.meta.url).href, Z = 33, A = 4, T = 0.05, R = 2e-6, _ = 5e-4, tt = 4, et = 20, st = 60, it = 200, rt = 32;
 class ht {
   #e;
   #s;
@@ -746,19 +758,19 @@ class ht {
   #n = 0;
   // The mapping: context seconds at wall ms w is #offset + #slope × (w − #at) / 1000.
   #a = !1;
-  #m = 0;
+  #g = 0;
   #d = 0;
   #u = 1;
   // Covariance of (offset in ms, slope).
   #o = 0;
-  #l = 0;
   #c = 0;
-  #g = 0;
+  #p = 0;
+  #l = 0;
   /** Since when the readings have been off the line, or NaN. */
-  #k = Number.NaN;
+  #v = Number.NaN;
   /** The last `currentTime` read, and the wall time it was first read. */
-  #E = Number.NaN;
-  #v = 0;
+  #S = Number.NaN;
+  #k = 0;
   #i = [];
   constructor(t) {
     this.#e = t, this.#s = t.sampleRate;
@@ -795,20 +807,20 @@ class ht {
   sample(t = performance.now()) {
     const e = this.#e;
     if (e.state !== "running") {
-      this.#N();
+      this.#M();
       return;
     }
     const s = e.currentTime;
-    if (this.#g = e.outputLatency ?? 0, s !== this.#E)
-      this.#E = s, this.#v = t;
-    else if (t - this.#v > et) return;
-    this.#a || (this.#a = !0, this.#m = t, this.#d = s, this.#u = 1, this.#o = 400, this.#l = 0, this.#c = _ * _, this.#r = t, this.#t = 1 / 0);
-    const i = (s - this.#S(t)) * 1e3;
+    if (this.#l = e.outputLatency ?? 0, s !== this.#S)
+      this.#S = s, this.#k = t;
+    else if (t - this.#k > et) return;
+    this.#a || (this.#a = !0, this.#g = t, this.#d = s, this.#u = 1, this.#o = 400, this.#c = 0, this.#p = _ * _, this.#r = t, this.#t = 1 / 0);
+    const i = (s - this.#E(t)) * 1e3;
     if (i < -30 || i > st) {
-      Number.isNaN(this.#k) && (this.#k = t), t - this.#k >= it && (this.#N(), this.sample(t));
+      Number.isNaN(this.#v) && (this.#v = t), t - this.#v >= it && (this.#M(), this.sample(t));
       return;
     }
-    this.#k = Number.NaN, t - this.#r >= Z && this.#t !== 1 / 0 && (this.#p(this.#f, this.#n), this.#r = t, this.#t = 1 / 0), i < this.#t && (this.#t = i, this.#f = t, this.#n = s);
+    this.#v = Number.NaN, t - this.#r >= Z && this.#t !== 1 / 0 && (this.#m(this.#f, this.#n), this.#r = t, this.#t = 1 / 0), i < this.#t && (this.#t = i, this.#f = t, this.#n = s);
   }
   /** Media time being heard at wall time `wall`, or NaN when not playing or not yet known. */
   at(t) {
@@ -823,11 +835,11 @@ class ht {
   wallOfFrame(t) {
     if (!this.#a) return Number.NaN;
     const e = t / this.#s;
-    return this.#m + (e - this.#d) * 1e3 / this.#u + this.#g * 1e3;
+    return this.#g + (e - this.#d) * 1e3 / this.#u + this.#l * 1e3;
   }
   /** The context frame being heard at wall time `wall`; NaN until known. */
   frameAt(t) {
-    return this.#a ? this.#S(t - this.#g * 1e3) * this.#s : Number.NaN;
+    return this.#a ? this.#E(t - this.#l * 1e3) * this.#s : Number.NaN;
   }
   /** The latest report that covers `frame`. */
   #b(t) {
@@ -837,22 +849,22 @@ class ht {
     }
   }
   /** Context seconds on the mapping's line at wall ms `wall` (no latency). */
-  #S(t) {
-    return this.#d + this.#u * (t - this.#m) / 1e3;
+  #E(t) {
+    return this.#d + this.#u * (t - this.#g) / 1e3;
   }
-  #N() {
-    this.#a = !1, this.#k = Number.NaN;
+  #M() {
+    this.#a = !1, this.#v = Number.NaN;
   }
   /** A Kalman step with the block minimum (`wall` ms, `time` s). */
-  #p(t, e) {
-    const s = t - this.#m, i = Math.abs(s) / 1e3;
-    this.#d += this.#u * s / 1e3, this.#m = t;
-    const r = this.#o + 2 * s * this.#l + s * s * this.#c, a = this.#l + s * this.#c;
-    this.#o = r + T * T * i, this.#l = a, this.#c += R * R * i;
+  #m(t, e) {
+    const s = t - this.#g, i = Math.abs(s) / 1e3;
+    this.#d += this.#u * s / 1e3, this.#g = t;
+    const r = this.#o + 2 * s * this.#c + s * s * this.#p, a = this.#c + s * this.#p;
+    this.#o = r + T * T * i, this.#c = a, this.#p += R * R * i;
     const n = (e - this.#d) * 1e3, o = this.#o + A * A;
     if (Math.abs(n) > tt * Math.sqrt(o)) return;
-    const d = this.#o / o, l = this.#l / o;
-    this.#d += d * n / 1e3, this.#u += l * n, this.#c -= l * this.#l, this.#l -= d * this.#l, this.#o -= d * this.#o;
+    const d = this.#o / o, l = this.#c / o;
+    this.#d += d * n / 1e3, this.#u += l * n, this.#p -= l * this.#c, this.#c -= d * this.#c, this.#o -= d * this.#o;
   }
 }
 const nt = "mpeg2toh264-sound", at = J, ot = 50, D = /* @__PURE__ */ new WeakMap();
@@ -877,7 +889,7 @@ class ut {
     const { port1: i, port2: r } = new MessageChannel();
     this.workerPort = r, this.#f = setInterval(this.#d, ot), this.#n = requestAnimationFrame(this.#u), dt(t).then(
       () => this.#a(i),
-      (a) => this.#m(a)
+      (a) => this.#g(a)
     );
   }
   /** Give the processor a command, now or as soon as it exists. */
@@ -912,10 +924,10 @@ class ut {
         outputChannelCount: [2]
       });
     } catch (s) {
-      this.#m(s);
+      this.#g(s);
       return;
     }
-    e.onprocessorerror = () => this.#m(new Error("the sound processor failed")), e.port.onmessage = (s) => {
+    e.onprocessorerror = () => this.#g(new Error("the sound processor failed")), e.port.onmessage = (s) => {
       this.clock.report(s.data), this.#e.report(s.data);
     }, e.connect(this.context.destination), e.port.postMessage({ type: "pcm-port", port: t }, [
       t
@@ -923,7 +935,7 @@ class ut {
     for (const s of this.#r) e.port.postMessage(s);
     this.#r = [], this.#s = e;
   }
-  #m(t) {
+  #g(t) {
     this.#t || this.#e.error(
       t instanceof Error ? t : new Error(String(t))
     );
@@ -967,35 +979,35 @@ class yt extends EventTarget {
   #n = null;
   #a = null;
   /** The `<source>` child a Managed Media Source needs; see #attachManaged. */
-  #m = null;
+  #g = null;
   /** Whether remote playback was turned off here, and so is ours to turn back. */
   #d = !1;
   #u = null;
   #o = null;
   /** How long the input is, when it turned out to be one that can be seeked. */
-  #l = null;
+  #c = null;
   /**
    * A start hold the worker asked for. It arrives before the first
    * initialization segment, which is what creates the sink.
    */
-  #c = 0;
+  #p = 0;
   /** Source video properties indexed by presentation time. */
-  #g = [];
+  #l = [];
   /** What sound the programme last said it was carrying. See `AudioTracks`. */
-  #k = null;
+  #v = null;
   /** When `load()` was called, as epoch milliseconds; every mark counts from it. */
-  #E = 0;
+  #S = 0;
   /** When the last mark was, so each one can say what it cost on its own. */
-  #v = 0;
+  #k = 0;
   /** Built the first time deinterlacing is turned on, and kept after that. */
   #i = null;
   /** Whether deinterlacing was asked for. */
   #b = !1;
-  #S = !1;
+  #E = !1;
   /** What the current load was asked for, so it can be loaded again. */
-  #N = "";
+  #M = "";
   /** Whether the current load decodes the pictures here. */
-  #p = !1;
+  #m = !1;
   /**
    * Whether the deinterlacer has been handed a picture. From then on it
    * shows only the pictures handed to it, so a load that passes the video
@@ -1007,17 +1019,17 @@ class yt extends EventTarget {
    * what it holds, starts another, and pictures of an older one are not
    * shown.
    */
-  #M = 0;
+  #w = 0;
   /**
    * Where the sink last put the playhead, until the `seeking` that follows:
    * one that finds the playhead there is that move, not the viewer's.
    */
+  #T = null;
+  #N = null;
   #I = null;
-  #w = null;
-  #A = null;
   /** Decode mode: the sound's way out, and the element's media interface. */
-  #h = null;
   #y = null;
+  #h = null;
   #L = null;
   /** Decode mode: what keeps the screen on while the element plays. */
   #V = null;
@@ -1078,14 +1090,14 @@ class yt extends EventTarget {
    * arrives. The same number reaches the media element as its duration.
    */
   get duration() {
-    return this.#l;
+    return this.#c;
   }
   /**
    * What sound the programme is carrying and which of it is being taken, or
    * null before its program map has been read. See `AudioTracks`.
    */
   get audio() {
-    return this.#k;
+    return this.#v;
   }
   /**
    * Take the sound from another of the service's streams from here on.
@@ -1118,7 +1130,7 @@ class yt extends EventTarget {
    * one describes nothing anew, so the change costs no restart point.
    */
   selectDualMono(t) {
-    this.#O = t, this.#h?.control({ type: "dual-mono", sub: t }), this.#r?.postMessage({
+    this.#O = t, this.#y?.control({ type: "dual-mono", sub: t }), this.#r?.postMessage({
       type: "audio",
       id: this.#t,
       pid: null,
@@ -1134,7 +1146,7 @@ class yt extends EventTarget {
    * them to the deinterlacer. The element then has no video track.
    */
   get softwareDecoding() {
-    return this.#p;
+    return this.#m;
   }
   /**
    * The size the picture is shown at, after its sample aspect ratio, or
@@ -1143,7 +1155,7 @@ class yt extends EventTarget {
    * them.
    */
   get videoSize() {
-    if (this.#p) return this.#A;
+    if (this.#m) return this.#I;
     const { videoWidth: t, videoHeight: e } = this.video;
     return t > 0 && e > 0 ? { width: t, height: e } : null;
   }
@@ -1156,7 +1168,7 @@ class yt extends EventTarget {
    */
   get deinterlace() {
     const t = this.#i;
-    return t?.running ? !this.#p || t.enabled && (t.scan?.interlaced ?? !0) : !1;
+    return t?.running ? !this.#m || t.enabled && (t.scan?.interlaced ?? !0) : !1;
   }
   /** Whether deinterlacing was asked for, whatever the source turned out to be. */
   get deinterlaceWanted() {
@@ -1183,9 +1195,9 @@ class yt extends EventTarget {
    * the two.
    */
   #Q() {
-    if (!this.#S)
+    if (!this.#E)
       try {
-        !this.#i && this.#e.deinterlacer && (this.#i = this.#e.deinterlacer(this.video)), this.#i && (this.#i.videoTimeline = this.#g, this.#i.enabled = this.#b);
+        !this.#i && this.#e.deinterlacer && (this.#i = this.#e.deinterlacer(this.video)), this.#i && (this.#i.videoTimeline = this.#l, this.#i.enabled = this.#b);
       } catch (t) {
         this.#_("error", { error: f(t) });
       }
@@ -1202,28 +1214,28 @@ class yt extends EventTarget {
       });
   }
   #et(t) {
-    const e = this.#g.at(-1), s = {
+    const e = this.#l.at(-1), s = {
       start: t.start,
       codedSize: t.codedSize ?? e?.codedSize,
       scan: t.scan ?? e?.scan
     };
-    if (e?.start === s.start) this.#g.pop();
+    if (e?.start === s.start) this.#l.pop();
     else if (e?.codedSize?.width === s.codedSize?.width && e?.codedSize?.height === s.codedSize?.height && e?.scan?.interlaced === s.scan?.interlaced && e?.scan?.topFieldFirst === s.scan?.topFieldFirst)
       return;
-    if (this.#g.push(s), this.video.buffered.length > 0) {
+    if (this.#l.push(s), this.video.buffered.length > 0) {
       const i = this.video.buffered.start(0);
       let r = 0;
-      for (; r + 1 < this.#g.length && this.#g[r + 1].start <= i; )
+      for (; r + 1 < this.#l.length && this.#l[r + 1].start <= i; )
         r++;
-      r > 0 && this.#g.splice(0, r);
+      r > 0 && this.#l.splice(0, r);
     }
-    this.#i && (this.#i.videoTimeline = this.#g);
+    this.#i && (this.#i.videoTimeline = this.#l);
   }
   #$() {
-    this.#g = [], this.#i && (this.#i.videoTimeline = []);
+    this.#l = [], this.#i && (this.#i.videoTimeline = []);
   }
   load(t) {
-    return this.#S ? Promise.reject(new Error("the player has been destroyed")) : this.#s === "worker" && !O(this.#e.preferManagedMediaSource) ? Promise.reject(
+    return this.#E ? Promise.reject(new Error("the player has been destroyed")) : this.#s === "worker" && !O(this.#e.preferManagedMediaSource) ? Promise.reject(
       new Error("this browser cannot construct a MediaSource in a worker")
     ) : (this.stop(), this.#st(String(t), !0));
   }
@@ -1234,19 +1246,19 @@ class yt extends EventTarget {
    */
   #st(t, e) {
     const s = this.#t;
-    this.#N = t, this.#l = null, this.#I = null, this.#c = 0, this.#i?.decodedVideo?.rendererStatus().state === "failed" && (this.#i.destroy(), this.#i = null, this.#D = !1), this.#$(), this.#Q();
+    this.#M = t, this.#c = null, this.#T = null, this.#p = 0, this.#i?.decodedVideo?.rendererStatus().state === "failed" && (this.#i.destroy(), this.#i = null, this.#D = !1), this.#$(), this.#Q();
     const i = this.#i?.decodedVideo ?? null;
-    if (this.#p = e && this.#e.softwareDecode !== !1 && i !== null, !this.#p && !this.#e.passthrough) {
+    if (this.#m = e && this.#e.softwareDecode !== !1 && i !== null, !this.#m && !this.#e.passthrough) {
       const n = new Error(
         this.#e.softwareDecode === !1 ? "the video cannot be decoded because softwareDecode is false, and passthrough is off" : "the video cannot be decoded because no deinterlacer with a decodedVideo input was given, and passthrough is off"
       ), o = new Promise((d, l) => {
         this.#o = { resolve: d, reject: l };
       });
       return queueMicrotask(() => {
-        s === this.#t && this.#T(n);
+        s === this.#t && this.#A(n);
       }), o;
     }
-    !this.#p && this.#D && (this.#i?.destroy(), this.#i = null, this.#D = !1, this.#Q()), this.#A = null, this.#E = m(), this.#v = this.#E;
+    !this.#m && this.#D && (this.#i?.destroy(), this.#i = null, this.#D = !1, this.#Q()), this.#I = null, this.#S = m(), this.#k = this.#S;
     const r = this.#bt(), a = new Promise((n, o) => {
       this.#o = { resolve: n, reject: o };
     });
@@ -1260,14 +1272,14 @@ class yt extends EventTarget {
       splitFieldSamples: this.#e.splitFieldSamples,
       audioGainSteps: this.#e.audioGainSteps ?? 0,
       surroundAudioGainSteps: this.#e.surroundAudioGainSteps ?? this.#e.audioGainSteps ?? 0,
-      video: this.#p ? "decode" : "passthrough",
+      video: this.#m ? "decode" : "passthrough",
       serviceId: this.#e.serviceId ?? null,
       sink: this.#s,
       preferManagedMediaSource: this.#e.preferManagedMediaSource ?? !1,
       queueHighWaterMark: this.#e.queueHighWaterMark ?? 33554432,
       maxAheadSeconds: this.#e.maxAheadSeconds ?? 8,
       keepBehindSeconds: this.#e.keepBehindSeconds ?? 10
-    }), this.#lt(), this.#p && i) {
+    }), this.#lt(), this.#m && i) {
       i.onrelease = this.#ht, i.onrendererstatus = () => {
         s === this.#t && this.#rt(i);
       };
@@ -1275,23 +1287,23 @@ class yt extends EventTarget {
         this.#mt(s);
       } catch (o) {
         return queueMicrotask(() => {
-          s === this.#t && this.#T(f(o));
+          s === this.#t && this.#A(f(o));
         }), a;
       }
       queueMicrotask(() => {
         s === this.#t && this.#rt(i);
       }), this.#X(), this.#it(0);
-      const n = this.#h.workerPort;
+      const n = this.#y.workerPort;
       r.postMessage(
         {
           type: "sound-port",
           id: s,
           port: n,
-          epoch: this.#M,
+          epoch: this.#w,
           at: 0
         },
         [n]
-      ), this.#w = setInterval(this.#z, 40);
+      ), this.#N = setInterval(this.#z, 40);
     }
     return a;
   }
@@ -1306,7 +1318,7 @@ class yt extends EventTarget {
         t === this.#t && this.#kt(r);
       },
       error: (r) => {
-        t === this.#t && this.#T(r);
+        t === this.#t && this.#A(r);
       },
       frame: (r) => {
         t === this.#t && this.#gt(r);
@@ -1327,11 +1339,11 @@ class yt extends EventTarget {
       heard: () => e.clock.at(performance.now()),
       resume: () => e.resume()
     });
-    e.control({ type: "rate", rate: i.rate }), e.control({ type: "volume", gain: i.gain }), e.control({ type: "dual-mono", sub: this.#O }), i.install(), this.#V = new Y(), this.video.addEventListener("play", this.#P), this.video.addEventListener("pause", this.#P), document.addEventListener("visibilitychange", this.#tt), this.#h = e, this.#y = i, this.#L = s, this.#x = null;
+    e.control({ type: "rate", rate: i.rate }), e.control({ type: "volume", gain: i.gain }), e.control({ type: "dual-mono", sub: this.#O }), i.install(), this.#V = new Y(), this.video.addEventListener("play", this.#P), this.video.addEventListener("pause", this.#P), document.addEventListener("visibilitychange", this.#tt), this.#y = e, this.#h = i, this.#L = s, this.#x = null;
   }
   /** Hold the media clock to the display, for the refresh at `now`. */
   #gt(t) {
-    const e = this.#y;
+    const e = this.#h;
     document.visibilityState !== "hidden" && this.#L.frame({
       now: t,
       step: this.#x,
@@ -1345,17 +1357,17 @@ class yt extends EventTarget {
    * sound and its first picture are in (`#startIfReady`).
    */
   #it(t) {
-    this.#G = !1, this.#F = t, this.#B = !1, this.#W = !1, this.#h.control({ type: "pause" }), this.#h.control({ type: "epoch", epoch: this.#M, at: t });
+    this.#G = !1, this.#F = t, this.#B = !1, this.#W = !1, this.#y.control({ type: "pause" }), this.#y.control({ type: "epoch", epoch: this.#w, at: t });
   }
   /** The viewer moved the playhead, in decode mode: a new epoch from `time`. */
   #Et(t) {
     if (this.#f === "idle" || this.#f === "error") return;
-    const e = this.#y;
+    const e = this.#h;
     e.readyState > u.Metadata && e.setReadyState(u.Metadata), this.#X(), this.#it(t), this.#r?.postMessage({
       type: "seek",
       id: this.#t,
       time: t,
-      epoch: this.#M
+      epoch: this.#w
     });
   }
   /**
@@ -1364,7 +1376,7 @@ class yt extends EventTarget {
    * playback is wanted.
    */
   #q() {
-    const t = this.#y;
+    const t = this.#h;
     !t || !this.#B || !this.#W || this.#i.decodedVideo.rendererStatus().state !== "prepared" || (t.seeked(), t.setReadyState(u.EnoughData), t.paused || this.#vt());
   }
   /**
@@ -1373,7 +1385,7 @@ class yt extends EventTarget {
    */
   #rt(t) {
     const e = t.rendererStatus();
-    e.state === "failed" ? this.#T(
+    e.state === "failed" ? this.#A(
       new Error(`the decoded pictures cannot be shown: ${e.reason}`)
     ) : this.#q();
   }
@@ -1402,7 +1414,7 @@ class yt extends EventTarget {
    */
   #Y() {
     if (!this.#G) return;
-    const t = this.#h;
+    const t = this.#y;
     if (document.visibilityState === "hidden") {
       this.#G = !1, t.control({ type: "play", at: 0 });
       return;
@@ -1414,7 +1426,7 @@ class yt extends EventTarget {
     this.#G = !1;
     const r = Math.ceil(i);
     t.control({ type: "play", at: r }), this.#i.decodedVideo.startsAt(
-      this.#y.currentTime,
+      this.#h.currentTime,
       t.clock.wallOfFrame(r)
     );
   }
@@ -1427,12 +1439,12 @@ class yt extends EventTarget {
    * ahead.
    */
   #St(t) {
-    this.#h.control({ type: "rate", rate: t }), this.#j = this.#y.playing ? t : null;
+    this.#y.control({ type: "rate", rate: t }), this.#j = this.#h.playing ? t : null;
   }
   /** What the worklet says it is doing, for the element and the start. */
   #kt(t) {
-    const e = this.#y;
-    if (!(!e || t.epoch !== this.#M))
+    const e = this.#h;
+    if (!(!e || t.epoch !== this.#w))
       switch (t.state) {
         case "ready":
           if (this.#B) break;
@@ -1441,39 +1453,39 @@ class yt extends EventTarget {
         case "playing":
           e.setReadyState(u.EnoughData), e.soundStarted(t.media), this.#j !== null && Math.abs(t.speed / this.#j - 1) < ct && (this.#j = null, this.#i.decodedVideo.startsAt(
             t.media,
-            this.#h.clock.wallOfFrame(t.frame)
+            this.#y.clock.wallOfFrame(t.frame)
           ));
           break;
         case "starved":
-          e.soundStopped(t.media, !1), e.setReadyState(u.CurrentData);
+          e.soundStopped(t.media, "starved"), e.setReadyState(u.CurrentData);
           break;
         case "paused":
-          e.soundStopped(t.media, !1);
+          e.soundStopped(t.media, "paused");
           break;
         case "ended":
-          this.#B || (this.#B = !0, this.#q()), e.soundStopped(t.media, !0);
+          this.#B || (this.#B = !0, this.#q()), e.soundStopped(t.media, "ended");
           break;
       }
   }
   /** Give a picture's buffer back to the worker that made it. */
   #ht = (t) => {
-    !this.#p || t.byteLength === 0 || this.#r?.postMessage(
+    !this.#m || t.byteLength === 0 || this.#r?.postMessage(
       { type: "recycle", id: this.#t, data: t },
       [t]
     );
   };
   /** Forget the pictures held and ask for the ones at the playhead. */
   #X() {
-    this.#M++, this.#i?.decodedVideo?.reset(), this.#z();
+    this.#w++, this.#i?.decodedVideo?.reset(), this.#z();
   }
   /** Ask for the pictures from the playhead to a little past it. */
   #z = () => {
-    if (!this.#p) return;
+    if (!this.#m) return;
     const t = this.video.currentTime, e = t + 0.3 * Math.max(1, this.video.playbackRate);
     this.#r?.postMessage({
       type: "need",
       id: this.#t,
-      epoch: this.#M,
+      epoch: this.#w,
       from: t,
       until: e
     });
@@ -1481,12 +1493,12 @@ class yt extends EventTarget {
   /** Show a picture of the current run, and hand back one of an older run. */
   #yt(t, e) {
     const s = this.#i?.decodedVideo;
-    if (t !== this.#M || !s) {
+    if (t !== this.#w || !s) {
       this.#ht(e.data);
       return;
     }
-    const i = this.#A;
-    (i?.width !== e.displayWidth || i?.height !== e.displayHeight) && (this.#A = {
+    const i = this.#I;
+    (i?.width !== e.displayWidth || i?.height !== e.displayHeight) && (this.#I = {
       width: e.displayWidth,
       height: e.displayHeight
     }), this.#D = !0;
@@ -1501,19 +1513,19 @@ class yt extends EventTarget {
     // over, for timestamps at the start that are a tick either side.
     e.timestamp > this.#F + e.duration + 1e-3) {
       this.#W = !0;
-      const a = this.#y;
+      const a = this.#h;
       a.readyState < u.CurrentData && a.setReadyState(u.CurrentData), this.#q();
     }
   }
   /** Abandon the current load. The player stays usable. */
   stop() {
     const t = this.#t;
-    this.#t++, this.#I = null, this.#r?.postMessage({ type: "stop", id: t }), this.#ct(), this.#Z(new Error("the load was stopped")), this.#U("idle");
+    this.#t++, this.#T = null, this.#r?.postMessage({ type: "stop", id: t }), this.#ct(), this.#Z(new Error("the load was stopped")), this.#U("idle");
   }
   /** Stop, and give up the worker. The player cannot be loaded again. */
   destroy() {
-    if (!this.#S) {
-      this.stop(), this.#S = !0, this.video.removeEventListener("seeking", this.#ot);
+    if (!this.#E) {
+      this.stop(), this.#E = !0, this.video.removeEventListener("seeking", this.#ot);
       for (const t of P)
         this.video.removeEventListener(t, this.#z);
       for (const t of L)
@@ -1535,7 +1547,7 @@ class yt extends EventTarget {
           type: "module"
         }
       );
-      t.onmessage = this.#Mt, t.onerror = (e) => this.#T(new Error(e.message || "the worker failed")), this.#r = t;
+      t.onmessage = this.#Mt, t.onerror = (e) => this.#A(new Error(e.message || "the worker failed")), this.#r = t;
     }
     return this.#r;
   }
@@ -1550,7 +1562,7 @@ class yt extends EventTarget {
           this.#wt(e.mimeCodec, e.data);
           break;
         case "video-config":
-          this.#p || this.#ft(
+          this.#m || this.#ft(
             e.width,
             e.height,
             e.start
@@ -1567,19 +1579,19 @@ class yt extends EventTarget {
           this.#U("converting"), this.#Z(null);
           break;
         case "seekable":
-          this.#l = e.duration, this.#n?.setDuration(e.duration), this.#y?.setDuration(e.duration), this.#_("seekable", { duration: e.duration });
+          this.#c = e.duration, this.#n?.setDuration(e.duration), this.#h?.setDuration(e.duration), this.#_("seekable", { duration: e.duration });
           break;
         case "buffered":
-          this.#y?.setBuffered(e.range);
+          this.#h?.setBuffered(e.range);
           break;
         case "reset":
-          this.#$(), this.#n?.reset(), this.#p && this.#X();
+          this.#$(), this.#n?.reset(), this.#m && this.#X();
           break;
         case "picture":
           this.#yt(e.epoch, e.picture);
           break;
         case "pictures-end":
-          this.#p && e.epoch === this.#M && (this.#i?.decodedVideo?.finish(), this.#W || (this.#W = !0, this.#q()));
+          this.#m && e.epoch === this.#w && (this.#i?.decodedVideo?.finish(), this.#W || (this.#W = !0, this.#q()));
           break;
         case "no-aac-audio":
           this.#It();
@@ -1591,7 +1603,7 @@ class yt extends EventTarget {
           this.#_("services", e.services);
           break;
         case "audio":
-          this.#k = e.audio, this.#_("audio", e.audio);
+          this.#v = e.audio, this.#_("audio", e.audio);
           break;
         case "private_stream_1":
         case "private_stream_2":
@@ -1604,10 +1616,10 @@ class yt extends EventTarget {
           this.#at(e.time);
           break;
         case "hold":
-          this.#c = e.seconds, this.#n?.holdStart(e.seconds);
+          this.#p = e.seconds, this.#n?.holdStart(e.seconds);
           break;
         case "progress":
-          e.totalBytes === null && this.#y?.setDuration(Number.POSITIVE_INFINITY), this.#_("progress", {
+          e.totalBytes === null && this.#h?.setDuration(Number.POSITIVE_INFINITY), this.#_("progress", {
             bytesRead: e.bytesRead,
             totalBytes: e.totalBytes
           });
@@ -1625,7 +1637,7 @@ class yt extends EventTarget {
           this.#U("completed"), this.#s === "worker" && this.#J();
           break;
         case "error":
-          this.#T(new Error(e.message));
+          this.#A(new Error(e.message));
           break;
       }
   };
@@ -1634,9 +1646,9 @@ class yt extends EventTarget {
     const s = this.#t;
     let i;
     try {
-      i = this.#n ?? this.#Nt(s), i.holdStart(this.#c);
+      i = this.#n ?? this.#Nt(s), i.holdStart(this.#p);
     } catch (r) {
-      this.#T(f(r));
+      this.#A(f(r));
       return;
     }
     i.open(t, e).then(
@@ -1645,7 +1657,7 @@ class yt extends EventTarget {
       // append filled the queue on its own.
       () => i.ready().then(() => this.#ut(s, { type: "flow", id: s, ready: !0 })),
       (r) => {
-        s === this.#t && this.#T(f(r));
+        s === this.#t && this.#A(f(r));
       }
     );
   }
@@ -1662,10 +1674,10 @@ class yt extends EventTarget {
         t === this.#t && this.#U(s ? "buffer-full" : "converting");
       },
       onError: (s) => {
-        t === this.#t && this.#T(s);
+        t === this.#t && this.#A(s);
       }
     });
-    return this.#n = e, this.#a = URL.createObjectURL(e.mediaSource), e.managed ? this.#At(this.#a) : this.video.src = this.#a, this.#K("attached", m()), this.#l !== null && e.setDuration(this.#l), e;
+    return this.#n = e, this.#a = URL.createObjectURL(e.mediaSource), e.managed ? this.#At(this.#a) : this.video.src = this.#a, this.#K("attached", m()), this.#c !== null && e.setDuration(this.#c), e;
   }
   /**
    * Put a Managed Media Source on the element, which takes more than a `src`.
@@ -1679,7 +1691,7 @@ class yt extends EventTarget {
   #At(t) {
     this.video.removeAttribute("src"), this.#nt();
     const e = document.createElement("source");
-    e.type = "video/mp4", e.src = t, this.video.append(e), this.#m = e, this.video.load();
+    e.type = "video/mp4", e.src = t, this.video.append(e), this.#g = e, this.video.load();
   }
   /**
    * Rule out AirPlay, which a managed source cannot be sent over and which
@@ -1697,7 +1709,7 @@ class yt extends EventTarget {
         t === this.#t && this.#J();
       },
       (s) => {
-        t === this.#t && this.#T(f(s));
+        t === this.#t && this.#A(f(s));
       }
     );
   }
@@ -1708,11 +1720,7 @@ class yt extends EventTarget {
    * held back for them has not been let into the element any earlier.
    */
   #at(t) {
-    if (this.#y) {
-      this.#y.place(t);
-      return;
-    }
-    this.video.currentTime >= t || (this.video.currentTime = t, this.#I = this.video.currentTime);
+    this.video.currentTime >= t || (this.video.currentTime = t, this.#T = this.video.currentTime);
   }
   /**
    * Answer the viewer moving the playhead somewhere the buffer does not reach.
@@ -1724,9 +1732,9 @@ class yt extends EventTarget {
    * from where the viewer asked to be.
    */
   #ot = () => {
-    if (this.#y) return;
-    const t = this.#I === this.video.currentTime;
-    if (this.#I = null, t || this.#f === "idle" || this.#f === "error" || (this.#p && this.#X(), this.#l === null)) return;
+    if (this.#h) return;
+    const t = this.#T === this.video.currentTime;
+    if (this.#T = null, t || this.#f === "idle" || this.#f === "error" || (this.#m && this.#X(), this.#c === null)) return;
     const e = this.video.currentTime;
     this.#_t(e) || (this.#U("seeking"), this.#$(), this.#lt(), this.#r?.postMessage({
       type: "seek",
@@ -1736,7 +1744,7 @@ class yt extends EventTarget {
     }));
   };
   #dt = (t) => {
-    this.#f !== "idle" && (this.#K(t.type, m()), t.type === "waiting" && !this.#p && this.#Rt());
+    this.#f !== "idle" && (this.#K(t.type, m()), t.type === "waiting" && !this.#m && this.#Rt());
   };
   /**
    * Move the playhead over a hole in the media, where playback has stopped at
@@ -1777,9 +1785,9 @@ class yt extends EventTarget {
    * which is measured from here.
    */
   #K(t, e) {
-    if (this.#E === 0) return;
-    const s = e - this.#E, i = Math.max(0, e - this.#v);
-    this.#v = Math.max(this.#v, e), this.#_("timing", { name: t, sinceLoad: s, sincePrevious: i });
+    if (this.#S === 0) return;
+    const s = e - this.#S, i = Math.max(0, e - this.#k);
+    this.#k = Math.max(this.#k, e), this.#_("timing", { name: t, sinceLoad: s, sincePrevious: i });
   }
   #_t(t) {
     const e = this.video.buffered;
@@ -1795,7 +1803,7 @@ class yt extends EventTarget {
    */
   #Dt = () => {
     const t = this.video.currentTime;
-    this.#s === "main" && !this.#p ? this.#n?.setCurrentTime(t) : this.#r?.postMessage({
+    this.#s === "main" && !this.#m ? this.#n?.setCurrentTime(t) : this.#r?.postMessage({
       type: "time",
       id: this.#t,
       currentTime: t
@@ -1819,14 +1827,14 @@ class yt extends EventTarget {
    * The load's promise settles as the new one does.
    */
   #It() {
-    if (!this.#p) {
-      this.#T(
+    if (!this.#m) {
+      this.#A(
         new Error("the worker refused to decode a load it passes through")
       );
       return;
     }
     if (!this.#e.passthrough) {
-      this.#T(
+      this.#A(
         new Error(
           "the video cannot be decoded because the stream has no AAC sound, which decoding needs, and passthrough is off"
         )
@@ -1834,15 +1842,21 @@ class yt extends EventTarget {
       return;
     }
     const t = this.#o;
-    this.#o = null, this.stop(), this.#st(this.#N, !1).then(t?.resolve, (s) => t?.reject(s));
+    this.#o = null, this.stop(), this.#st(this.#M, !1).then(t?.resolve, (s) => t?.reject(s));
   }
   #ct() {
-    this.#J(), this.#w !== null && clearInterval(this.#w), this.#w = null;
-    const t = this.#p;
-    this.#p = !1, t && this.#i?.decodedVideo?.reset(), this.#$(), this.#n?.close(), this.#n = null, this.#h?.close(), this.#h = null, this.#L && (this.#H = this.#L.drift), this.#L = null, this.#y?.uninstall(), document.removeEventListener("visibilitychange", this.#tt), this.#y = null, this.video.removeEventListener("play", this.#P), this.video.removeEventListener("pause", this.#P), this.#V?.close(), this.#V = null, this.#a && URL.revokeObjectURL(this.#a), this.#a = null, this.#m?.remove(), this.#m = null, this.#d && (this.video.disableRemotePlayback = !1, this.#d = !1), this.video.removeAttribute("src"), this.video.srcObject = null, this.video.load();
+    this.#J(), this.#N !== null && clearInterval(this.#N), this.#N = null;
+    const t = this.#m;
+    this.#m = !1, t && this.#i?.decodedVideo?.reset(), this.#$(), this.#n?.close(), this.#n = null, this.#y?.close(), this.#y = null, this.#L && (this.#H = this.#L.drift), this.#L = null, this.#h?.uninstall(), document.removeEventListener("visibilitychange", this.#tt), this.#h = null, this.video.removeEventListener("play", this.#P), this.video.removeEventListener("pause", this.#P), this.#V?.close(), this.#V = null, this.#a && URL.revokeObjectURL(this.#a), this.#a = null, this.#g?.remove(), this.#g = null, this.#d && (this.video.disableRemotePlayback = !1, this.#d = !1), this.video.removeAttribute("src"), this.video.srcObject = null, this.video.load();
   }
-  #T(t) {
-    this.#ct(), this.#U("error"), this.#Z(t), this.#_("error", { error: t });
+  /**
+   * The load has failed, wherever the failure was noticed: it ends as a
+   * stopped one does. The worker stops reading the input, and whatever it
+   * sent before it heard of that belongs to no load.
+   */
+  #A(t) {
+    const e = this.#t;
+    this.#t++, this.#r?.postMessage({ type: "stop", id: e }), this.#ct(), this.#U("error"), this.#Z(t), this.#_("error", { error: t });
   }
   #Z(t) {
     const e = this.#o;

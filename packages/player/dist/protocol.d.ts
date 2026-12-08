@@ -37,9 +37,11 @@ export declare const QUEUE_HIGH_WATER_FRAGMENTS = 2;
  */
 export declare const DEFAULT_MAX_AHEAD_SECONDS = 8;
 /**
- * Seconds of media a live stream collects before playback begins. Network
- * delivery was seen to fall up to 0.4 s behind for a moment, and playback
- * stalls when the buffer runs out.
+ * Seconds of media a live stream collects before playback begins: in a sink
+ * before its first append, in decode mode in the sound's queue, where it is
+ * also what the sound waits for before it takes up again after running out.
+ * Network delivery was seen to fall up to 0.4 s behind for a moment, and
+ * playback stalls when the buffer runs out.
  */
 export declare const LIVE_START_SECONDS = 0.8;
 /** Seconds of played media kept behind the playhead when evicting. */
@@ -263,8 +265,11 @@ export type Command = LoadCommand
 }
 /**
  * Decode mode: the pictures from `from` to `until`, in media seconds, are
- * wanted. A request of a new epoch, or one that jumps, starts decoding
- * again; one of an epoch older than the last `reset` is ignored.
+ * wanted. A request of a new epoch, or one that jumps forward, starts
+ * decoding again; one of an epoch older than the last `reset` is ignored.
+ * Inside an epoch the position only goes forward: a request that starts
+ * before the last one brings no picture back, and a move back is a new
+ * epoch.
  */
  | {
     type: "need";
@@ -350,7 +355,12 @@ export type Notification = {
         end: number;
     } | null;
 }
-/** Decode mode: a picture decoded for a request of `epoch`, in presentation order within it. */
+/**
+ * Decode mode: a picture decoded for a request of `epoch`. The pictures of
+ * an epoch come once each and in presentation order, each later than the
+ * one before it, whatever the requests did and whatever the stream lost
+ * on the way.
+ */
  | {
     type: "picture";
     id: number;
